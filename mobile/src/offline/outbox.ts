@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { api, ApiError, newKey } from '../api/client';
 import { patchCache, patchCacheWhere } from '../api/cache';
 import type { CapturePurpose } from '../api/types';
@@ -302,17 +302,23 @@ export const unsentCount = () => mine().filter((i) => i.state !== 'sent').length
 /** Sends in the background: now, when the signal returns, when the app comes back, and every 15 s. */
 export function startOutbox() {
   void ready().then(syncNow);
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return () => undefined;
   const onOnline = () => void syncNow();
-  const onVisible = () => document.visibilityState === 'visible' && void syncNow();
-  window.addEventListener('online', onOnline);
-  document.addEventListener('visibilitychange', onVisible);
+  const onVisible = () => void syncNow();
+  const web = Platform.OS === 'web' && typeof window !== 'undefined';
+  if (web) {
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisible);
+  }
+  const appState = Platform.OS === 'web' ? null : AppState.addEventListener('change', (state) => state === 'active' && onVisible());
   const timer = setInterval(() => {
     if (mine().some(isOpen)) void syncNow();
   }, 15_000);
   return () => {
-    window.removeEventListener('online', onOnline);
-    document.removeEventListener('visibilitychange', onVisible);
+    if (web) {
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisible);
+    }
+    appState?.remove();
     clearInterval(timer);
   };
 }

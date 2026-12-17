@@ -46,8 +46,10 @@ export default function Scan() {
   // 2× zoom for small barcodes: the phone can stay far enough away to focus
   const [zoom, setZoom] = useState(1);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [usePhoneCamera, setUsePhoneCamera] = useState(false);
   const done = useRef(false);
   const lastScan = useRef<{ value: string; at: number }>({ value: '', at: 0 });
+  const scanAttempts = useRef(0);
 
   useEffect(() => () => {
     if (!done.current) resolveScan(null);
@@ -116,7 +118,22 @@ export default function Scan() {
     const now = Date.now();
     if (data === lastScan.current.value && now - lastScan.current.at < 2500) return;
     lastScan.current = { value: data, at: now };
-    if (add(data) !== false) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+    scanAttempts.current += 1;
+    if (add(data) !== false) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+    }
+    // After many failed attempts, suggest using phone camera
+    if (scanAttempts.current > 10 && !usePhoneCamera && Platform.OS !== 'web') {
+      setHint('Having trouble? Try "Use phone camera" for a sharper photo.');
+    }
+  };
+
+  const handleCameraError = (message: string) => {
+    setCameraError(message || 'The camera could not start.');
+    // On mobile, if camera fails, automatically suggest phone camera
+    if (Platform.OS !== 'web') {
+      setUsePhoneCamera(true);
+    }
   };
 
   if (!permission) return <View style={styles.root} />;
@@ -133,21 +150,24 @@ export default function Scan() {
     );
   }
 
+  // If user chose phone camera mode or camera failed, show the photo button prominently
+  const showLiveCamera = !usePhoneCamera && Platform.OS !== 'web';
+
   return (
     <View style={styles.root}>
       {Platform.OS === 'web' ? (
         // Full-resolution video and the phone's own barcode reader (the SN barcode is too fine for a small preview)
-        <WebScanner torch={torch} zoom={zoom} onCodes={(codes) => codes.forEach((data) => onScanned({ data } as BarcodeScanningResult))} onError={setCameraError} />
-      ) : (
+        <WebScanner torch={torch} zoom={zoom} onCodes={(codes) => codes.forEach((data) => onScanned({ data } as BarcodeScanningResult))} onError={handleCameraError} />
+      ) : showLiveCamera ? (
         <CameraView
           style={StyleSheet.absoluteFill}
           facing="back"
           enableTorch={torch}
           barcodeScannerSettings={{ barcodeTypes: BARCODE_TYPES }}
           onBarcodeScanned={onScanned}
-          onMountError={({ message }) => setCameraError(message || 'The camera could not start.')}
+          onMountError={({ message }) => handleCameraError(message || 'The camera could not start.')}
         />
-      )}
+      ) : null}
       <SafeAreaView style={styles.overlay} edges={['top', 'bottom']}>
         <View style={styles.topBar}>
           <Pressable onPress={() => router.back()} style={styles.round} accessibilityLabel="Close scanner">
@@ -156,27 +176,37 @@ export default function Scan() {
           <Text variant="title" color={colors.white}>
             {params.title || 'Scan serial number'}
           </Text>
-          <Pressable onPress={() => setZoom((z) => (z === 1 ? 2 : 1))} style={styles.round} accessibilityLabel={zoom === 1 ? 'Zoom in 2 times' : 'Zoom out'}>
-            <Text variant="label" color={colors.white} fixedColor style={{ fontFamily: fonts.bold, fontSize: 13 }}>
-              {zoom === 1 ? '2×' : '1×'}
-            </Text>
-          </Pressable>
-          <Pressable onPress={() => setTorch((t) => !t)} style={styles.round} accessibilityLabel={torch ? 'Turn torch off' : 'Turn torch on'}>
-            <Ionicons name={torch ? 'flash' : 'flash-outline'} size={22} color={colors.white} />
+          {showLiveCamera && (
+            <>
+              <Pressable onPress={() => setZoom((z) => (z === 1 ? 2 : 1))} style={styles.round} accessibilityLabel={zoom === 1 ? 'Zoom in 2 times' : 'Zoom out'}>
+                <Text variant="label" color={colors.white} fixedColor style={{ fontFamily: fonts.bold, fontSize: 13 }}>
+                  {zoom === 1 ? '2×' : '1×'}
+                </Text>
+              </Pressable>
+              <Pressable onPress={() => setTorch((t) => !t)} style={styles.round} accessibilityLabel={torch ? 'Turn torch off' : 'Turn torch on'}>
+                <Ionicons name={torch ? 'flash' : 'flash-outline'} size={22} color={colors.white} />
+              </Pressable>
+            </>
+          )}
+          <Pressable onPress={() => setUsePhoneCamera(!usePhoneCamera)} style={styles.round} accessibilityLabel={usePhoneCamera ? 'Switch to live camera' : 'Use phone camera for sharper photo'}>
+            <Ionicons name={usePhoneCamera ? 'videocam-outline' : 'camera-outline'} size={22} color={colors.white} />
           </Pressable>
         </View>
 
         <View style={styles.windowWrap}>
-          <View style={styles.window} />
+          {showLiveCamera && <View style={styles.window} />}
           <Text variant="label" color={colors.white} align="center" style={styles.windowHint}>
-            {hint ?? cameraError ?? 'Hold the SN barcode inside the frame'}
+            {hint ?? cameraError ?? (usePhoneCamera ? 'Tap "Use phone camera" to take a sharp photo' : 'Hold the SN barcode inside the frame')}
           </Text>
         </View>
 
         <View style={styles.sheet}>
-          {Platform.OS === 'web' ? (
-            <Button label={reading ? 'Reading the photo…' : 'Use phone camera'} icon="camera-outline" loading={reading} onPress={photo} />
-          ) : null}
+          <Button label={reading ? 'Reading the photo…' : usePhoneCamera ? 'Take photo' : 'Use phone camera'} icon="camera-outline" loading={reading} onPress={photo} style={usePhoneCamera ? styles.primaryBtn : {}} />
+          {showLiveCamera && !usePhoneCamera && (
+            <Text variant="label" color={colors.textMuted} align="center" style={styles.hintText}>
+              Not reading? Try "Use phone camera" for a sharper, better-focused photo.
+            </Text>
+          )}
           <View style={styles.manualRow}>
             <TextInput
               value={manual}
@@ -238,4 +268,6 @@ const styles = StyleSheet.create({
   addBtn: { width: 50, height: 50, borderRadius: radius.md, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.surfaceAlt, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 6 },
+  primaryBtn: { backgroundColor: colors.primary },
+  hintText: { marginTop: -4, marginBottom: 4 },
 });

@@ -9,6 +9,8 @@ import { Text } from '../../src/components';
 import { TAB_BAR_CLEARANCE } from '../../src/components/Screen';
 import { SME, SmeAppBar, SmeChips, useScrolledBar } from '../../src/components/SmeKit';
 import { useApi } from '../../src/hooks/useApi';
+import { useProjectedInventory } from '../../src/hooks/useProjectedInventory';
+import { useOutbox } from '../../src/offline/outbox';
 import { requestScan } from '../../src/store/bridge';
 import { fonts, isDark } from '../../src/theme';
 import { kes } from '../../src/utils/format';
@@ -47,14 +49,18 @@ const statusOf = (i: Item) =>
 const short = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1_000 ? `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}K` : String(n));
 
 export default function Store() {
-  const { data, refresh, refreshing } = useApi<{ items: Item[] }>('/inventory/items');
+  const { data, refresh, refreshing } = useApi<{ items: Item[] }>('/inventory/items', { poll: 30_000 });
+  const outbox = useOutbox();
+  const projectedItems = useProjectedInventory(data?.items);
   const bar = useScrolledBar();
   const [scope, setScope] = useState<Scope>('ALL');
   const [stock, setStock] = useState<StockFilter>('');
   const [q, setQ] = useState('');
   const [desc, setDesc] = useState(false);
 
-  const all = data?.items ?? [];
+  const all = projectedItems;
+  const stockOutbox = outbox.filter((entry) => ['/inventory/receive', '/inventory/issue', '/inventory/return'].includes(entry.path) && entry.state !== 'sent');
+  const failedStock = stockOutbox.some((entry) => entry.state === 'failed');
   const devices = all.filter((i) => i.tracking === 'SERIALIZED');
   const materials = all.filter((i) => i.tracking === 'BULK');
   const shown = useMemo(() => {
@@ -98,6 +104,15 @@ export default function Store() {
             { label: 'Issue', icon: 'arrow-up-circle-outline', onPress: () => router.push('/admin/transfer?direction=issue') },
           ]}
         />
+        {stockOutbox.length ? (
+          <Pressable onPress={() => router.push('/outbox')} style={styles.pending} accessibilityRole="button">
+            <Ionicons name={failedStock ? 'alert-circle-outline' : 'cloud-upload-outline'} size={18} color={failedStock ? '#B91C1C' : SME.fg2} />
+            <Text variant="bodySm" color={failedStock ? '#B91C1C' : SME.fg2} fixedColor style={{ flex: 1 }}>
+              {failedStock ? 'A stock change needs attention' : `${stockOutbox.length} stock change${stockOutbox.length === 1 ? '' : 's'} saved on this device and waiting to sync`}
+            </Text>
+            <Ionicons name="chevron-forward" size={16} color={SME.fg3} />
+          </Pressable>
+        ) : null}
 
         <SmeChips
           items={[
@@ -401,4 +416,5 @@ const styles = StyleSheet.create({
   tools: { flexDirection: 'row', justifyContent: 'space-between' },
   tool: { alignItems: 'center', gap: 4, width: 60 },
   toolIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: TILE },
+  pending: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 12, borderRadius: 14, backgroundColor: SME.surface, borderWidth: 1, borderColor: SME.edge2 },
 });

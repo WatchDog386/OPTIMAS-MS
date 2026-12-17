@@ -239,13 +239,13 @@ attendanceRouter.get(
         where: { workDate: date },
         orderBy: { checkInAt: 'asc' },
         include: {
-          user: { select: { id: true, name: true, staffNo: true, role: true } },
+          user: { select: { id: true, name: true, staffNo: true, role: true, phone: true } },
           ...(care ? {} : { checkInPhoto: photoSelect, checkOutPhoto: photoSelect }),
         },
       }),
       prisma.user.findMany({
         where: { active: true, role: { in: ROLES.CHECK_IN } },
-        select: { id: true, name: true, staffNo: true, role: true },
+        select: { id: true, name: true, staffNo: true, role: true, phone: true },
       }),
     ]);
     const present = new Set(records.map((r) => r.userId));

@@ -10,6 +10,7 @@
  *   turned a quarter (held sideways).
  * - Two readers: the phone's own (Chrome on Android) and ours (ZXing, built in). When one finds nothing,
  *   the other is tried, since each misses barcodes the other reads.
+ * - Additional preprocessing: inverted (dark on light), morphological close (fills gaps), and adaptive threshold.
  */
 
 type Hit = { rawValue: string; format?: string };
@@ -46,9 +47,9 @@ export function stickerReaders(): Promise<Detector[]> {
 }
 
 /** One view of the picture to read. */
-export type View = 'whole' | 'zoom' | 'upper' | 'lower' | 'contrast' | 'sharp' | 'turned';
+export type View = 'whole' | 'zoom' | 'upper' | 'lower' | 'contrast' | 'sharp' | 'turned' | 'inverted' | 'morph';
 /** In turn, frame by frame: the middle (where people aim) comes up most often. */
-export const VIEWS: View[] = ['zoom', 'whole', 'lower', 'sharp', 'upper', 'zoom', 'contrast', 'turned'];
+export const VIEWS: View[] = ['zoom', 'whole', 'lower', 'sharp', 'upper', 'zoom', 'contrast', 'turned', 'inverted', 'morph'];
 
 const canvases = new Map<View, HTMLCanvasElement>();
 const canvasFor = (v: View) => {
@@ -64,7 +65,7 @@ const canvasFor = (v: View) => {
 export function viewOf(src: CanvasImageSource & { width?: number; height?: number }, w: number, h: number, view: View): CanvasImageSource {
   if (view === 'whole') return src;
   const c = canvasFor(view);
-  const ctx = c.getContext('2d', { willReadFrequently: view === 'contrast' })!;
+  const ctx = c.getContext('2d', { willReadFrequently: view === 'contrast' || view === 'morph' })!;
   // The middle of the picture, where the frame on screen is — or its upper or lower half, for a barcode
   // that is not lined up in the frame (stickers carry three barcodes one above the other)
   const cw = w * (view === 'upper' || view === 'lower' ? 0.92 : 0.8);
@@ -85,10 +86,10 @@ export function viewOf(src: CanvasImageSource & { width?: number; height?: numbe
     return c;
   }
   // Enlarged so thin bars are several pixels wide (capped so it stays quick)
-  const scale = Math.min(2.2, 2600 / cw);
+  const scale = Math.min(3.0, 3200 / cw);
   c.width = Math.round(cw * scale);
   c.height = Math.round(ch * scale);
-  ctx.imageSmoothingEnabled = view !== 'contrast';
+  ctx.imageSmoothingEnabled = view !== 'contrast' && view !== 'morph';
   ctx.drawImage(src, sx, sy, cw, ch, 0, 0, c.width, c.height);
   if (view === 'sharp') {
     // Sharpened (a slightly blurred, out-of-focus barcode gets crisp bar edges back)
@@ -120,6 +121,64 @@ export function viewOf(src: CanvasImageSource & { width?: number; height?: numbe
     }
     ctx.putImageData(img, 0, 0);
   }
+  if (view === 'inverted') {
+    // Inverted colors: helps with dark-on-light barcodes (white bars on dark background)
+    const img = ctx.getImageData(0, 0, c.width, c.height);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      d[i] = 255 - d[i];
+      d[i + 1] = 255 - d[i + 1];
+      d[i + 2] = 255 - d[i + 2];
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  if (view === 'morph') {
+    // Morphological close: fills small gaps in barcode bars (helps with damaged/printed stickers)
+    const img = ctx.getImageData(0, 0, c.width, c.height);
+    const d = img.data;
+    const w2 = c.width;
+    const h2 = c.height;
+    const out = new Uint8ClampedArray(d.length);
+    // First pass: dilate (max filter)
+    for (let y = 0; y < h2; y++) {
+      for (let x = 0; x < w2; x++) {
+        let max = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const ny = y + dy;
+            const nx = x + dx;
+            if (ny >= 0 && ny < h2 && nx >= 0 && nx < w2) {
+              const idx = (ny * w2 + nx) * 4;
+              const val = d[idx] * 0.299 + d[idx + 1] * 0.587 + d[idx + 2] * 0.114;
+              if (val > max) max = val;
+            }
+          }
+        }
+        const idx = (y * w2 + x) * 4;
+        out[idx] = out[idx + 1] = out[idx + 2] = max;
+      }
+    }
+    // Second pass: erode (min filter) - this completes the close operation
+    for (let y = 0; y < h2; y++) {
+      for (let x = 0; x < w2; x++) {
+        let min = 255;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const ny = y + dy;
+            const nx = x + dx;
+            if (ny >= 0 && ny < h2 && nx >= 0 && nx < w2) {
+              const idx = (ny * w2 + nx) * 4;
+              const val = out[idx];
+              if (val < min) min = val;
+            }
+          }
+        }
+        const idx = (y * w2 + x) * 4;
+        d[idx] = d[idx + 1] = d[idx + 2] = min;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
   return c;
 }
 
@@ -140,7 +199,7 @@ export async function readView(img: CanvasImageSource, list: Detector[]): Promis
 /** Reads a still photo every way there is, and returns every distinct code in it. */
 export async function readPhoto(file: Blob): Promise<string[]> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, 2800 / Math.max(bitmap.width, bitmap.height));
   const base = document.createElement('canvas');
   base.width = Math.round(bitmap.width * scale);
   base.height = Math.round(bitmap.height * scale);

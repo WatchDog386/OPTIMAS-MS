@@ -46,7 +46,7 @@ export interface Attendance {
   reviewNote: string | null;
   checkInPhoto?: PhotoRef;
   checkOutPhoto?: PhotoRef | null;
-  user?: Pick<User, 'id' | 'name' | 'staffNo' | 'role'>;
+  user?: Pick<User, 'id' | 'name' | 'staffNo' | 'role' | 'phone'>;
 }
 
 export interface Custody {
@@ -60,6 +60,7 @@ export interface Person {
   name: string;
   staffNo: string;
   phone?: string | null;
+  role?: Role;
 }
 
 export interface Item {
@@ -71,7 +72,7 @@ export interface Item {
   unit: string;
   unitPrice: number;
   reorderLevel: number;
-  stock?: { inStore: number; withTechnicians: number };
+  stock?: { inStore: number; withTechnicians: number; byStatus?: Partial<Record<UnitStatus, number>> };
   lowStock?: boolean;
 }
 

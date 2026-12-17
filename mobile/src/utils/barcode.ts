@@ -28,9 +28,17 @@ export function readBarcode(raw: string): { kind: BarcodeKind; value: string } {
  * Opens the phone's own camera app (sharper and better focused than a live preview), then reads every
  * barcode in the photo with the phone's built-in reader (or ours where the browser has none).
  * Resolves the raw values found, [] when none, or null when the person cancelled.
+ * Works on both web (input capture) and mobile (expo-image-picker).
  */
 export function scanWithPhoneCamera(): Promise<string[] | null> {
-  if (Platform.OS !== 'web' || typeof document === 'undefined') return Promise.resolve(null);
+  if (Platform.OS === 'web') {
+    return scanWithPhoneCameraWeb();
+  }
+  return scanWithPhoneCameraNative();
+}
+
+async function scanWithPhoneCameraWeb(): Promise<string[] | null> {
+  if (typeof document === 'undefined') return Promise.resolve(null);
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -50,6 +58,28 @@ export function scanWithPhoneCamera(): Promise<string[] | null> {
     window.addEventListener('focus', () => setTimeout(() => !input.files?.length && resolve(null), 1500), { once: true });
     input.click();
   });
+}
+
+async function scanWithPhoneCameraNative(): Promise<string[] | null> {
+  try {
+    const [{ launchCameraAsync, MediaTypeOptions }, { scanFromURLAsync }] = await Promise.all([import('expo-image-picker'), import('expo-camera')]);
+    const result = await launchCameraAsync({
+      mediaTypes: MediaTypeOptions.Images,
+      allowsEditing: false,
+      aspect: [4, 3],
+      quality: 1,
+      base64: false,
+    });
+
+    if (result.canceled || !result.assets?.[0]?.uri) {
+      return null;
+    }
+
+    const scanned = await scanFromURLAsync(result.assets[0].uri, ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128', 'code39', 'code93', 'itf14', 'codabar', 'qr', 'datamatrix', 'pdf417', 'aztec']);
+    return [...new Set(scanned.map((code) => code.data))];
+  } catch {
+    return null;
+  }
 }
 
 /** Every code in the photo, read every way there is (see barcodeDetect.ts). */

@@ -10,10 +10,10 @@ type Payload = Record<string, any>; // eslint-disable-line @typescript-eslint/no
 
 /*
  * Stock approvals. Every change to stock — a device installed, returned, collected or reported lost; stock
- * received, issued or adjusted — waits for an admin. When someone asks, the change is tried out at once
+ * received, issued or adjusted — normally waits for an admin. Storekeeper receipts and issues are committed directly so the stockroom can work through a signal outage. When someone asks for an approval-gated change, it is tried out at once
  * and undone (so a wrong serial or someone else's device is refused straight away), then filed as a
  * request; nothing moves until an admin approves, when it is carried out exactly as it was asked, as the
- * person who asked. An admin's own changes count as approved.
+ * person who asked. Admins act immediately. Storekeepers can receive deliveries and issue stock immediately so offline receipts can be queued before allocations.
  */
 
 /**
@@ -193,8 +193,8 @@ export async function fileRequest(
 }
 
 /**
- * A stock change asked for in the app: an admin's is carried out now; anyone else's is checked and filed
- * for approval. Returns what the route should answer.
+ * A stock change asked for in the app: an admin's is carried out now; a storekeeper's receipt or issue is
+ * also carried out now; other non-admin changes are checked and filed for approval.
  */
 export async function gate(
   user: { id: string; name: string; role: string },
@@ -202,7 +202,8 @@ export async function gate(
   payload: Payload,
   info: { summary: string; serialUnitId?: string | null; taskId?: string | null },
 ): Promise<{ pending: true; request: StockRequest } | { pending: false; result: Payload }> {
-  if (user.role === 'ADMIN') {
+  const storeCanCommit = user.role === 'STOREKEEPER' && (type === 'RECEIVE' || type === 'ISSUE');
+  if (user.role === 'ADMIN' || storeCanCommit) {
     const result = (await prisma.$transaction((tx) => EXECUTE[type](tx, user.id, payload))) as Payload;
     await afterwards(type, user.id, payload, result);
     return { pending: false, result };

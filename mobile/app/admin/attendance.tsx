@@ -17,6 +17,7 @@ export default function AttendanceRegister() {
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
       <ScreenHeader title="Attendance register" subtitle={offset === 0 ? 'Today' : offset === 1 ? 'Yesterday' : date(day.toISOString())} />
+      {!offset ? <Button label="Follow up missing check-ins and check-outs" icon="call-outline" variant="secondary" onPress={() => router.push('/attendance-follow-up')} /> : null}
       <View style={styles.dayNav}>
         <GlassCircle onPress={() => setOffset((o) => o + 1)} label="Previous day">
           <Ionicons name="chevron-back" size={20} color={colors.text} />

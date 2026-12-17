@@ -4,13 +4,15 @@ import type { Task } from '../api/types';
 import { useAuth } from '../store/auth';
 
 /*
- * While there is a signal, a technician's working set is fetched in the background and kept on the phone
- * (see api/cache.ts): today's tasks and each open task's details, their stock, attendance and today's
- * report. Walking into a basement with no signal, every one of those pages still opens.
+ * While there is a signal, each staff role's working set is fetched in the background and kept on the
+ * phone: field tasks, store items and technicians for allocation, attendance follow-up, and daily reports.
+ * Pages can then show the last good copy without a connection.
  */
 
 const FIELD = ['TECHNICIAN', 'SUPERVISOR'];
-const PATHS = [
+const STORE = ['ADMIN', 'SUPERVISOR', 'STOREKEEPER'];
+const ATTENDANCE = ['ADMIN', 'SUPERVISOR', 'CUSTOMER_CARE'];
+const FIELD_PATHS = [
   '/attendance/today',
   '/attendance/checkout-ready',
   '/tasks?status=IN_PROGRESS,ASSIGNED&assignment=active',
@@ -20,26 +22,34 @@ const PATHS = [
   '/day-reports/mine',
   '/reports/me',
 ];
+const STOCK_PATHS = ['/inventory/items', '/users?role=TECHNICIAN'];
 
 let running = false;
 let again = false;
 
 export async function warmForOffline(): Promise<void> {
   const user = useAuth.getState().user;
-  if (!user || !FIELD.includes(user.role)) return;
+  if (!user) return;
+  const paths = [
+    ...(FIELD.includes(user.role) ? FIELD_PATHS : []),
+    ...(STORE.includes(user.role) ? STOCK_PATHS : []),
+    ...(ATTENDANCE.includes(user.role) ? ['/attendance'] : []),
+  ];
+  if (!paths.length) return;
   // Asked again while fetching (a change was just made): fetch once more afterwards
   if (running) return void (again = true);
   running = true;
   try {
     const got = await Promise.all(
-      PATHS.map((p) =>
+      paths.map((p) =>
         api<unknown>(p)
           .then((data) => (apiCache.set(p, { data, at: Date.now() }), data))
           .catch(() => null),
       ),
     );
     // The open tasks' own pages (details, customer, map pin)
-    const open = (got[2] as { tasks?: Task[] } | null)?.tasks ?? [];
+    const taskPath = '/tasks?status=IN_PROGRESS,ASSIGNED&assignment=active';
+    const open = (got[paths.indexOf(taskPath)] as { tasks?: Task[] } | null)?.tasks ?? [];
     await Promise.all(
       open.slice(0, 25).map((t) =>
         api<unknown>(`/tasks/${t.id}`)

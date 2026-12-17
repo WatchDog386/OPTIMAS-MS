@@ -20,11 +20,11 @@ const PLAN: Record<'TECH' | 'CUSTOMER' | 'STAFF' | 'CARE', { steps: string[]; pa
   },
   CARE: {
     steps: ['Verifying your account', 'Loading support chats', 'Loading customer requests', 'Preparing your dashboard'],
-    paths: ['/chat/conversations', '/requests?status=OPEN', '/tasks?status=ASSIGNED,IN_PROGRESS&assignment=active', '/notifications/unread-count'],
+    paths: ['/chat/conversations', '/requests?status=OPEN', '/tasks?status=ASSIGNED,IN_PROGRESS&assignment=active', '/attendance', '/notifications/unread-count'],
   },
   STAFF: {
     steps: ['Verifying your account', 'Syncing team attendance', 'Loading tasks & stock', 'Preparing your dashboard'],
-    paths: ['/reports/dashboard', '/tasks?status=COMPLETED,VERIFIED', '/notifications/unread-count'],
+    paths: ['/reports/dashboard', '/tasks?status=COMPLETED,VERIFIED', '/inventory/items', '/users?role=TECHNICIAN', '/attendance', '/notifications/unread-count'],
   },
 };
 

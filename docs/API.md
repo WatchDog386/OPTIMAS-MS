@@ -112,8 +112,8 @@ Everyone signed in. Staff ↔ staff; supervisors/admins ↔ any customer; a tech
 | POST | `/inventory/items` | K S A | `{ sku, name, category, tracking: SERIALIZED \| BULK, unit, unitPrice, reorderLevel }` |
 | PATCH | `/inventory/items/:id` | K S A | `{ name?, unit?, unitPrice?, reorderLevel?, active? }` — cannot archive while stock is in the field (`ITEM_IN_FIELD`) |
 | POST | `/inventory/adjust` | K S A | `{ itemId, quantity: ±n, reason }` — bulk items only, store stock cannot go negative; written to the ledger as `ADJUST` |
-| POST | `/inventory/receive` | K S A | `{ itemId, serials?: [{ serialNumber, macAddress? }], quantity?, note? }` |
-| POST | `/inventory/issue` | K S A | `{ userId, serials?: string[], itemId?, quantity?, note? }` — enforces custody cap |
+| POST | `/inventory/receive` | K S A | `{ itemId, serials?: [{ serialNumber, macAddress? }], quantity?, note? }` — storekeeper receipts commit immediately and can be queued offline |
+| POST | `/inventory/issue` | K S A | `{ userId, serials?: string[], itemId?, quantity?, note? }` — enforces custody cap; storekeeper allocations commit immediately and queued receipts are sent first |
 | POST | `/inventory/return` | K S A | `{ userId, serials?, itemId?, quantity?, condition: GOOD \| FAULTY, note? }` |
 | POST | `/inventory/report-lost` | K S A | `{ serialNumber, note }` |
 | GET | `/inventory/my` | all | pending acceptance, devices in hand (days held), materials, last count |

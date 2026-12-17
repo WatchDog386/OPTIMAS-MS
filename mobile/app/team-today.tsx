@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { router } from 'expo-router';
 import { View } from 'react-native';
 import type { Attendance, Role } from '../src/api/types';
-import { Avatar, Badge, EmptyState, ListRow, Reveal, Screen, ScreenHeader, SectionHeader, Segmented, Text } from '../src/components';
+import { Avatar, Badge, Button, EmptyState, ListRow, Reveal, Screen, ScreenHeader, SectionHeader, Segmented, Text } from '../src/components';
 import { useApi } from '../src/hooks/useApi';
 import { colors } from '../src/theme';
 import { humanize, time } from '../src/utils/format';
@@ -32,6 +33,7 @@ export default function TeamToday() {
         value={show}
         onChange={setShow}
       />
+      <Button label="Call or message attendance" icon="call-outline" variant="secondary" onPress={() => router.push('/attendance-follow-up')} />
 
       <SectionHeader title={`Present · ${inNow.length}`} />
       {inNow.length ? (

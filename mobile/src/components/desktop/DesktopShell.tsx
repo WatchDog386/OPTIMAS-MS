@@ -28,7 +28,7 @@ function navFor(role: Role, open: { requests?: number; approvals?: number }): { 
       groups: [
         { items: [{ label: 'Home', icon: 'home-outline', href: '/care' }] },
         { title: 'Customers', items: [{ label: 'Support chats', icon: 'chatbubbles-outline', href: '/support' }, { label: 'Requests', icon: 'megaphone-outline', href: '/care-requests', badge: open.requests }, { label: 'New customer', icon: 'person-add-outline', href: '/admin/user-new?role=CUSTOMER' }] },
-        { title: 'Tasks', items: [{ label: 'New task', icon: 'add-circle-outline', href: '/admin/task-new' }, { label: 'Tasks', icon: 'briefcase-outline', href: '/care-jobs' }, { label: 'Who is in', icon: 'people-outline', href: '/team-today' }] },
+        { title: 'Tasks', items: [{ label: 'New task', icon: 'add-circle-outline', href: '/admin/task-new' }, { label: 'Tasks', icon: 'briefcase-outline', href: '/care-jobs' }, { label: 'Attendance follow-up', icon: 'call-outline', href: '/attendance-follow-up' }] },
       ],
       bottom: [bell, { label: 'Profile', icon: 'person-circle-outline', href: '/care-profile' }],
     };
@@ -70,6 +70,7 @@ function navFor(role: Role, open: { requests?: number; approvals?: number }): { 
               { label: 'Team', icon: 'people-outline' as Icon, href: '/team' },
               { label: 'People', icon: 'person-outline' as Icon, href: '/admin/users' },
               { label: 'Attendance', icon: 'calendar-outline' as Icon, href: '/admin/attendance' },
+              { label: 'Attendance follow-up', icon: 'call-outline' as Icon, href: '/attendance-follow-up' },
               { label: 'Office location', icon: 'business-outline' as Icon, href: '/admin/office' },
             ],
           },

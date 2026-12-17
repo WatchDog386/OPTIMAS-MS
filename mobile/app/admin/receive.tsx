@@ -11,10 +11,16 @@ import { useApi } from '../../src/hooks/useApi';
 import { requestScan } from '../../src/store/bridge';
 import { colors, radius, space } from '../../src/theme';
 import { toast } from '../../src/store/feedback';
+import { phoneOffline, submit as outboxSend, useOutbox } from '../../src/offline/outbox';
+import { useProjectedInventory } from '../../src/hooks/useProjectedInventory';
+import { useNetwork } from '../../src/store/network';
 
 /** Goods received from a supplier into the store. */
 export default function Receive() {
-  const { data } = useApi<{ items: Item[] }>('/inventory/items');
+  const { data, refresh } = useApi<{ items: Item[] }>('/inventory/items', { poll: 20_000 });
+  const outbox = useOutbox();
+  const projectedItems = useProjectedInventory(data?.items);
+  const online = useNetwork((s) => s.online);
   const params = useLocalSearchParams<{ itemId?: string }>();
   const [itemId, setItemId] = useState<string | null>(null);
   const [serials, setSerials] = useState<string[]>([]);
@@ -24,7 +30,8 @@ export default function Receive() {
   const [quantity, setQuantity] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const item = data?.items.find((i) => i.id === itemId);
+  const item = projectedItems.find((i) => i.id === itemId);
+  const receiptWaiting = outbox.some((entry) => entry.path === '/inventory/receive' && entry.body?.itemId === itemId && (entry.state === 'waiting' || entry.state === 'sending'));
 
   useEffect(() => {
     if (params.itemId && !itemId) setItemId(params.itemId);
@@ -44,6 +51,7 @@ export default function Receive() {
   /** Unlabelled stock: the store asks the server for the next free numbers of that product's series. */
   const generate = async () => {
     if (!item) return;
+    if (receiptWaiting) return toast.warning('Wait for the receipt to sync', 'Generate serial numbers after the pending stock receipt reaches the server.');
     const count = Number(unitsExpected);
     if (!Number.isInteger(count) || count < 1 || count > 200) return toast.warning('Choose a count', 'Enter how many units arrived (1 – 200).');
     setGenerating(true);
@@ -67,11 +75,18 @@ export default function Receive() {
         item.tracking === 'SERIALIZED'
           ? { itemId: item.id, serials: serials.map((serialNumber) => ({ serialNumber })), note: note || undefined }
           : { itemId: item.id, quantity: Number(quantity), note: note || undefined };
-      const r = await api<{ received: number }>('/inventory/receive', { body });
+      const label = item.tracking === 'SERIALIZED' ? `Received ${serials.length} ${item.name} device(s)` : `Received ${quantity} ${item.unit} of ${item.name}`;
+      const sent = await outboxSend<{ received: number }>('/inventory/receive', body, { label });
+      if (sent.queued) {
+        toast.success('Receipt saved offline', 'It will sync before any stock allocation queued after it.');
+        return goBack();
+      }
+      const r = sent.data;
       if (isPending(r)) {
         toastPending(r);
         return goBack();
       }
+      await refresh();
       if (item.tracking === 'SERIALIZED') {
         // Next: print a signed label for each device just received
         toast.success('Stock received', `${r.received} device(s) added. Print their labels and stick one on each.`);
@@ -88,7 +103,7 @@ export default function Receive() {
   };
 
   return (
-    <Screen footer={<Button label="Receive into store" icon="add-circle" size="lg" loading={busy} onPress={submit} />}>
+    <Screen footer={<Button label="Receive into store" icon="add-circle" size="lg" loading={busy} disabled={!item || (item.tracking === 'SERIALIZED' ? !serials.length : !Number(quantity))} onPress={submit} />}>
       <ScreenHeader title="Receive stock" subtitle="Supplier deliveries" />
       <SectionHeader title="Item" />
       <View style={styles.grid}>
@@ -106,6 +121,7 @@ export default function Receive() {
           <Text variant="bodySm" color={colors.textMuted}>
             Scan the serial number of every unit, type one in by hand, or generate numbers for units that arrive without labels.
           </Text>
+          {phoneOffline() || !online ? <Text variant="label" color={colors.warning}>Offline: scan or type each serial number. New numbers can only be generated while connected.</Text> : null}
           <Button
             label={serials.length ? `${serials.length} serials · scan more` : 'Scan serial numbers'}
             icon="barcode-outline"
@@ -133,7 +149,7 @@ export default function Receive() {
             <View style={{ flex: 1 }}>
               <Input label="No labels on these units?" icon="sparkles-outline" keyboardType="number-pad" value={unitsExpected} onChangeText={(v) => setUnitsExpected(v.replace(/\D/g, ''))} placeholder="How many arrived" />
             </View>
-            <Button label="Generate" icon="sparkles" variant="secondary" loading={generating} onPress={generate} />
+            <Button label="Generate" icon="sparkles" variant="secondary" loading={generating} disabled={receiptWaiting || phoneOffline() || !online} onPress={generate} />
           </View>
           {serials.length ? (
             <View style={styles.chips}>

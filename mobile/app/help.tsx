@@ -140,12 +140,13 @@ const TECHNICIAN: Topic[] = [
     steps: [
       'Devices issued to you wait in My stock until you tap Confirm receipt. Only confirm what you physically received.',
       'Run a stock count from My stock when asked: scan every router and ONT you have.',
+      'Store staff can record a supplier receipt and allocate it while offline. The receipt and allocation sync in order when the connection returns.',
     ],
   },
   {
     icon: 'cloud-offline-outline',
     title: 'No network',
-    steps: ['Check-ins and task steps done without signal are saved on the phone and sent automatically when you are back online. Keep the app installed and signed in until they are sent.'],
+    steps: ['Check-ins, task steps, stock receipts and allocations done without signal are saved on the phone and sent automatically in order when you are back online. Keep the app installed and signed in until they are sent.'],
   },
   {
     icon: 'location-outline',
