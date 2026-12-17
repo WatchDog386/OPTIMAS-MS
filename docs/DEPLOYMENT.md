@@ -87,6 +87,18 @@ sudo docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env exe
   node dist/scripts/create-admin.js --staff FBI-ADM-001 --name "Full Name" --email it@optimas.co.ke --password 'a-long-unique-password'
 ```
 
+Create the shared control technician account. All administrators can use staff number
+`FBI-TEC-CTRL-001`; the supplied password stays active and the account has no registered fingerprint keys.
+Running this again resets its password and removes any fingerprint keys added since the previous run.
+
+```bash
+read -rsp "Control technician password: " CONTROL_TECHNICIAN_PASSWORD; echo
+sudo docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env exec \
+  -e CONTROL_TECHNICIAN_PASSWORD="$CONTROL_TECHNICIAN_PASSWORD" api \
+  node dist/scripts/create-control-technician.js
+unset CONTROL_TECHNICIAN_PASSWORD
+```
+
 Check it: open `https://ms.optimas.co.ke` (manager web console) and `https://ms.optimas.co.ke/health`.
 Then sign in and add staff, the inventory catalogue and stock from the app.
 

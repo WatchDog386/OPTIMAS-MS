@@ -6,6 +6,7 @@ import { Button, EarlierJobs, EmptyState, HeaderButton, PageHeader, Reveal, Scre
 import { useApi } from '../../src/hooks/useApi';
 import { useTodayJobs } from '../../src/hooks/useTodayJobs';
 import { colors, space } from '../../src/theme';
+import { clearExpiredTasks } from '../../src/utils/expiredTasks';
 
 type Show = 'assign' | 'open' | 'done';
 const STATUSES: Record<Show, TaskStatus[]> = { assign: ['OPEN'], open: ['ASSIGNED', 'IN_PROGRESS'], done: ['COMPLETED', 'VERIFIED', 'REJECTED', 'CANCELLED'] };
@@ -15,20 +16,23 @@ const STATUSES: Record<Show, TaskStatus[]> = { assign: ['OPEN'], open: ['ASSIGNE
  * the ones on the road (follow or transfer them), and finished ones with their reports.
  */
 export default function CareJobs() {
-  const toAssign = useApi<{ tasks: Task[] }>('/tasks?status=OPEN', { poll: 30_000 });
+  const toAssign = useApi<{ tasks: Task[]; expired?: number }>('/tasks?status=OPEN&unassigned=active', { poll: 30_000 });
   const waiting = toAssign.data?.tasks.length ?? 0;
-  const [show, setShow] = useState<Show>(waiting ? 'assign' : 'open');
+  const expiredWaiting = toAssign.data?.expired ?? 0;
+  const [show, setShow] = useState<Show>(waiting || expiredWaiting ? 'assign' : 'open');
+  const [clearing, setClearing] = useState(false);
   // Open on "To assign" when jobs are waiting, unless a tab was already picked
   const picked = useRef(false);
   useEffect(() => {
-    if (!picked.current && waiting) setShow('assign');
-  }, [waiting]);
+    if (!picked.current && (waiting || expiredWaiting)) setShow('assign');
+  }, [waiting, expiredWaiting]);
+  const { data, refresh, refreshing, loading, earlier, showingEarlier, showEarlier, showToday } = useTodayJobs(STATUSES[show].join(','), { poll: 30_000, showExpiredAssigned: true });
+  const tasks = data?.tasks ?? [];
   const pick = (v: Show) => {
     picked.current = true;
+    showToday();
     setShow(v);
   };
-  const { data, refresh, refreshing, loading, earlier, showEarlier } = useTodayJobs(STATUSES[show].join(','), { poll: 30_000 });
-  const tasks = data?.tasks ?? [];
 
   return (
     <Screen
@@ -41,7 +45,7 @@ export default function CareJobs() {
       <PageHeader title="Tasks" right={<HeaderButton icon="add" label="New task" primary onPress={() => router.push('/admin/task-new')} />} />
       <Segmented
         options={[
-          { value: 'assign', label: waiting ? `To assign · ${waiting}` : 'To assign' },
+          { value: 'assign', label: expiredWaiting ? `To assign · ${waiting} · ${expiredWaiting} expired` : waiting ? `To assign · ${waiting}` : 'To assign' },
           { value: 'open', label: 'Open' },
           { value: 'done', label: 'Finished' },
         ]}
@@ -49,11 +53,38 @@ export default function CareJobs() {
         onChange={pick}
       />
       {show !== 'done' ? <Button label="Who is in today" icon="people-outline" variant="outline" onPress={() => router.push('/team-today')} /> : null}
+      <EarlierJobs
+        count={earlier}
+        showingEarlier={showingEarlier}
+        heading={show === 'assign' ? 'Expired to assign · over 24 hours' : show === 'open' ? 'Expired assignments · over 24 hours' : undefined}
+        viewLabel={show === 'assign' ? `View expired tasks (${earlier})` : show === 'open' ? `View expired assignments (${earlier})` : undefined}
+        backLabel={show === 'assign' || show === 'open' ? 'Back to current tasks' : undefined}
+        onPress={showEarlier}
+      />
+      {(show === 'assign' || show === 'open') && showingEarlier && earlier ? (
+        <Button
+          label={`Delete all expired ${show === 'assign' ? 'tasks' : 'assignments'} (${earlier})`}
+          icon="trash-outline"
+          variant="danger"
+          loading={clearing}
+          onPress={async () => {
+            setClearing(true);
+            try {
+              if (await clearExpiredTasks(earlier, show === 'assign' ? 'open' : 'assigned')) {
+                refresh();
+                toAssign.refresh();
+              }
+            } finally {
+              setClearing(false);
+            }
+          }}
+        />
+      ) : null}
       {!loading && !tasks.length ? (
         <EmptyState
           icon="briefcase-outline"
-          title={show === 'assign' ? 'Nothing to assign' : 'No tasks here'}
-          message={show === 'assign' ? 'Tasks saved with Create task wait here until you give them to a technician or team.' : "Tap New task to log a customer's issue and send it to a technician."}
+          title={showingEarlier ? show === 'assign' ? 'No expired tasks' : show === 'open' ? 'No expired assignments' : 'No earlier tasks' : show === 'assign' ? 'Nothing to assign' : 'No tasks here'}
+          message={showingEarlier && show === 'assign' ? 'Expired tasks remain assignable here. Scheduled tasks start their 24-hour window when released.' : showingEarlier && show === 'open' ? 'Expired assignments are kept here so dispatch can reassign or delete them.' : showingEarlier ? 'No earlier tasks match this filter.' : show === 'assign' ? 'Tasks stay here for 24 hours. Older tasks move to Expired to assign.' : "Tap New task to log a customer's issue and send it to a technician."}
         />
       ) : null}
       {tasks.map((t, i) => (
@@ -76,7 +107,6 @@ export default function CareJobs() {
           </View>
         </Reveal>
       ))}
-      <EarlierJobs count={earlier} onPress={showEarlier} />
       {show === 'done' && tasks.length ? (
         <Text variant="label" color={colors.textMuted} align="center">
           Open a task to read the technician’s report.

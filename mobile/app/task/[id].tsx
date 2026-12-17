@@ -16,6 +16,7 @@ import { dateTime, dayLabel, duration, firstName, isLaterDay, flagLabel, humaniz
 import { celebrate, promptDialog, toast } from '../../src/store/feedback';
 import { openChatWith } from '../../src/utils/chat';
 import { collectDevice } from '../../src/utils/devices';
+import { deleteExpiredTask } from '../../src/utils/expiredTasks';
 import { showTaskLocally, submit, useTaskOutbox } from '../../src/offline/outbox';
 
 export default function TaskDetail() {
@@ -103,6 +104,20 @@ export default function TaskDetail() {
       await run(() => api(`/tasks/${task.id}/cancel`, { body: {} }));
     }
   };
+  const deleteExpired = async (kind: 'open' | 'assigned') => {
+    setBusy(true);
+    try {
+      if (await deleteExpiredTask(task.id, task.code, kind)) {
+        router.replace((user.role === 'CUSTOMER_CARE' ? '/care-jobs' : kind === 'assigned' ? '/board?status=ASSIGNED,IN_PROGRESS' : '/board?status=OPEN') as never);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  const unassignedAge = task.scheduledFor ? task.releasedAt : task.createdAt;
+  const assignedAge = task.scheduledFor ? task.releasedAt : task.assignedAt ?? task.createdAt;
+  const expiredUnassigned = task.status === 'OPEN' && !!unassignedAge && Date.now() - new Date(unassignedAge).getTime() >= 24 * 60 * 60_000;
+  const expiredAssigned = task.status === 'ASSIGNED' && !!assignedAge && Date.now() - new Date(assignedAge).getTime() >= 24 * 60 * 60_000;
 
   const open = task.status === 'ASSIGNED' || task.status === 'IN_PROGRESS';
   const state = JOB_STATE[task.status];
@@ -150,6 +165,7 @@ export default function TaskDetail() {
           {dispatcher ? <Button label="Cancel" variant="danger" icon="close-circle-outline" loading={busy} onPress={cancel} style={{ flex: 1 }} /> : null}
           <Button label="Nearest technician" icon="git-branch-outline" variant="secondary" onPress={() => router.push(`/admin/forward/${task.id}`)} style={{ flex: 1.4 }} />
         </View>
+        {expiredUnassigned ? <Button label="Delete expired task" variant="danger" icon="trash-outline" loading={busy} onPress={() => deleteExpired('open')} /> : null}
       </View>
     ) : manager && task.status === 'ASSIGNED' ? (
       <View style={{ gap: space.sm }}>
@@ -158,11 +174,15 @@ export default function TaskDetail() {
           <Button label="Cancel" variant="danger" icon="close-circle-outline" loading={busy} onPress={cancel} style={{ flex: 1 }} />
           <Button label="Edit / reassign" icon="create-outline" variant={dispatcher ? 'secondary' : 'primary'} onPress={() => router.push(`/admin/task-edit?id=${task.id}`)} style={{ flex: 1.4 }} />
         </View>
+        {assigner && expiredAssigned ? <Button label="Delete expired assignment" variant="danger" icon="trash-outline" loading={busy} onPress={() => deleteExpired('assigned')} /> : null}
       </View>
     ) : user.role === 'CUSTOMER_CARE' && task.status === 'ASSIGNED' ? (
-      <View style={{ flexDirection: 'row', gap: space.sm }}>
-        <Button label="Transfer" icon="git-branch-outline" variant="secondary" onPress={() => router.push(`/admin/forward/${task.id}`)} style={{ flex: 1 }} />
-        <Button label="Edit / reassign" icon="create-outline" onPress={() => router.push(`/admin/task-edit?id=${task.id}`)} style={{ flex: 1.4 }} />
+      <View style={{ gap: space.sm }}>
+        <View style={{ flexDirection: 'row', gap: space.sm }}>
+          <Button label="Transfer" icon="git-branch-outline" variant="secondary" onPress={() => router.push(`/admin/forward/${task.id}`)} style={{ flex: 1 }} />
+          <Button label="Edit / reassign" icon="create-outline" onPress={() => router.push(`/admin/task-edit?id=${task.id}`)} style={{ flex: 1.4 }} />
+        </View>
+        {expiredAssigned ? <Button label="Delete expired assignment" variant="danger" icon="trash-outline" loading={busy} onPress={() => deleteExpired('assigned')} /> : null}
       </View>
     ) : manager && task.status === 'IN_PROGRESS' ? (
       <Button label="Cancel task" variant="danger" icon="close-circle-outline" loading={busy} onPress={cancel} />

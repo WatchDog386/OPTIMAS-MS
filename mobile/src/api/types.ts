@@ -114,6 +114,8 @@ export interface Task {
   fatPreinstalled?: boolean | null;
   /** A later day (YYYY-MM-DD…): the technicians see the task only on that day */
   scheduledFor?: string | null;
+  /** When a scheduled task became available to assign on its scheduled day. */
+  releasedAt?: string | null;
   /** Follow-up: when it was given to the technician and when they first opened it */
   assignedAt?: string | null;
   seenAt?: string | null;

@@ -58,6 +58,24 @@ const todayStart = () => new Date(workDateOf().getTime() - env.TZ_OFFSET_MINUTES
 const dayLabel = (d: Date) => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 /** Tasks the technicians see: not scheduled for a later day. */
 const notFuture = (): Prisma.TaskWhereInput => ({ OR: [{ scheduledFor: null }, { scheduledFor: { lte: todayDate() } }] });
+const OPEN_TASK_WINDOW_MS = 24 * 60 * 60_000;
+/** Unassigned tasks age from creation, or from release on the scheduled day. */
+const expiredOpenWhere = (cutoff = new Date(Date.now() - OPEN_TASK_WINDOW_MS)): Prisma.TaskWhereInput => ({
+  status: 'OPEN',
+  OR: [
+    { scheduledFor: null, createdAt: { lt: cutoff } },
+    { scheduledFor: { not: null }, releasedAt: { lt: cutoff } },
+  ],
+});
+/** Assignments age from assignedAt; scheduled work ages from release on its scheduled day. */
+const expiredAssignedWhere = (cutoff = new Date(Date.now() - OPEN_TASK_WINDOW_MS)): Prisma.TaskWhereInput => ({
+  status: 'ASSIGNED',
+  OR: [
+    { scheduledFor: null, assignedAt: { lt: cutoff } },
+    { scheduledFor: null, assignedAt: null, createdAt: { lt: cutoff } },
+    { scheduledFor: { not: null }, releasedAt: { lt: cutoff } },
+  ],
+});
 
 type Crewed = { assigneeId: string | null; team?: { members: { userId: string }[] } | null };
 /** Everyone working the job: the assignee plus, for a team job, every member (nobody while it is OPEN). */
@@ -110,27 +128,116 @@ tasksRouter.get(
       ],
       status: status?.length ? { in: status } : undefined,
     };
+    const unassignedWindow = req.query.unassigned === 'active' || req.query.unassigned === 'expired' ? req.query.unassigned : undefined;
+    if (unassignedWindow) where.status = 'OPEN';
+    const requestedAssignmentWindow = req.query.assignment === 'active' || req.query.assignment === 'expired' ? req.query.assignment : undefined;
+    // A regular task list hides assignments that aged out; dispatch asks for `expired` explicitly.
+    const assignmentWindow = requestedAssignmentWindow ?? 'active';
     // ?due=soon (due in the next 2 hours) or ?due=overdue (past due), open tasks only: the overview's tiles
     if (req.query.due === 'soon' || req.query.due === 'overdue') {
       const now = new Date();
       where.status = status?.length ? { in: status } : { in: ['OPEN', 'ASSIGNED', 'IN_PROGRESS'] };
       where.dueAt = req.query.due === 'soon' ? { gte: now, lt: new Date(now.getTime() + 2 * 3600_000) } : { lt: now };
     }
-    // ?created=today: only tasks created today (company time); `earlier` says how many older ones match
-    // A task scheduled for a day counts as that day's
-    const today = req.query.created === 'today' && !future ? todayStart() : null;
+    // ?created=today keeps today's work separate; ?created=earlier returns only older work.
+    // A task scheduled for a day counts as that day's.
+    const startOfToday = todayStart();
+    const today = req.query.created === 'today' && !future ? startOfToday : null;
+    const earlierOnly = req.query.created === 'earlier' && !future;
+    const expiredOpen = expiredOpenWhere();
+    const expiredAssigned = expiredAssignedWhere();
+    const windowFilters: Prisma.TaskWhereInput[] = [where];
+    if (unassignedWindow) windowFilters.push(unassignedWindow === 'expired' ? expiredOpen : { NOT: expiredOpen });
+    windowFilters.push(assignmentWindow === 'expired' ? expiredAssigned : { NOT: expiredAssigned });
+    const scopedWhere: Prisma.TaskWhereInput = windowFilters.length > 1 ? { AND: windowFilters } : where;
     const isToday: Prisma.TaskWhereInput = { OR: [{ scheduledFor: null, createdAt: { gte: today ?? new Date(0) } }, { scheduledFor: todayDate() }] };
+    const isEarlier: Prisma.TaskWhereInput = { OR: [{ scheduledFor: null, createdAt: { lt: startOfToday } }, { scheduledFor: { lt: todayDate() } }] };
     const tasks = await prisma.task.findMany({
-      where: today ? { AND: [where, isToday] } : where,
+      where: today ? { AND: [scopedWhere, isToday] } : earlierOnly ? { AND: [scopedWhere, isEarlier] } : scopedWhere,
       include: { assignee: person, createdBy: { select: { id: true, name: true } }, team: { select: { id: true, name: true, leaderId: true, _count: { select: { members: true } } } } },
       orderBy: future ? [{ scheduledFor: 'asc' }, { dueAt: 'asc' }] : [{ status: 'asc' }, { dueAt: 'asc' }, { createdAt: 'desc' }],
       take: 200,
     });
-    // Earlier: made before today without a day, or scheduled for an earlier day (spelled out: NOT on a
-    // nullable column would skip the tasks without a day)
-    const isEarlier: Prisma.TaskWhereInput = { OR: [{ scheduledFor: null, createdAt: { lt: today ?? new Date(0) } }, { scheduledFor: { lt: todayDate() } }] };
-    if (today) return void res.json({ tasks, earlier: await prisma.task.count({ where: { AND: [where, isEarlier] } }) });
+    // Older: made before today without a day, or scheduled for an earlier day.
+    if (today) {
+      const earlier = await prisma.task.count({ where: { AND: [scopedWhere, isEarlier] } });
+      const counts: { expired?: number; expiredAssigned?: number } = {};
+      if (unassignedWindow) counts.expired = await prisma.task.count({ where: { AND: [where, expiredOpen] } });
+      if (requestedAssignmentWindow) counts.expiredAssigned = await prisma.task.count({ where: { AND: [where, expiredAssigned] } });
+      return void res.json({ tasks, earlier, ...counts });
+    }
+    if (unassignedWindow) return void res.json({ tasks, expired: await prisma.task.count({ where: { AND: [where, expiredOpen] } }) });
+    if (requestedAssignmentWindow) return void res.json({ tasks, expiredAssigned: await prisma.task.count({ where: { AND: [where, expiredAssigned] } }) });
     res.json({ tasks });
+  }),
+);
+
+tasksRouter.delete(
+  '/expired-open',
+  dispatchers,
+  ah(async (req, res) => {
+    const cutoff = new Date(Date.now() - OPEN_TASK_WINDOW_MS);
+    const stale = expiredOpenWhere(cutoff);
+    const deleted = await prisma.$transaction(async (tx) => {
+      const candidates = await tx.task.findMany({ where: stale, select: { id: true, code: true, requestId: true }, orderBy: { createdAt: 'asc' } });
+      if (!candidates.length) return candidates;
+      const requestIds = [...new Set(candidates.map((task) => task.requestId).filter((id): id is string => !!id))];
+      if (requestIds.length) await tx.serviceRequest.updateMany({ where: { id: { in: requestIds } }, data: { status: 'OPEN' } });
+      const result = await tx.task.deleteMany({ where: { AND: [stale, { id: { in: candidates.map((task) => task.id) } }] } });
+      if (result.count !== candidates.length) throw conflict('Some expired tasks changed. Refresh the list and try again.');
+      return candidates;
+    });
+    if (deleted.length) {
+      await audit(me(req).id, 'TASKS_EXPIRED_DELETED', 'Task', null, `Deleted ${deleted.length} unassigned task${deleted.length === 1 ? '' : 's'} that waited in the queue over 24 hours`, {
+        count: deleted.length,
+        codes: deleted.map((task) => task.code),
+      });
+    }
+    res.json({ deleted: deleted.length });
+  }),
+);
+
+tasksRouter.delete(
+  '/expired-assigned',
+  dispatchers,
+  ah(async (req, res) => {
+    const cutoff = new Date(Date.now() - OPEN_TASK_WINDOW_MS);
+    const stale = expiredAssignedWhere(cutoff);
+    const deleted = await prisma.$transaction(async (tx) => {
+      const candidates = await tx.task.findMany({ where: stale, select: { id: true, code: true, requestId: true }, orderBy: { assignedAt: 'asc' } });
+      if (!candidates.length) return candidates;
+      const requestIds = [...new Set(candidates.map((task) => task.requestId).filter((id): id is string => !!id))];
+      if (requestIds.length) await tx.serviceRequest.updateMany({ where: { id: { in: requestIds } }, data: { status: 'OPEN' } });
+      const result = await tx.task.deleteMany({ where: { AND: [stale, { id: { in: candidates.map((task) => task.id) } }] } });
+      if (result.count !== candidates.length) throw conflict('Some expired assignments changed. Refresh the list and try again.');
+      return candidates;
+    });
+    if (deleted.length) {
+      await audit(me(req).id, 'TASKS_EXPIRED_DELETED', 'Task', null, `Deleted ${deleted.length} assigned task${deleted.length === 1 ? '' : 's'} that waited over 24 hours after assignment`, {
+        count: deleted.length,
+        codes: deleted.map((task) => task.code),
+      });
+    }
+    res.json({ deleted: deleted.length });
+  }),
+);
+
+tasksRouter.delete(
+  '/:id',
+  dispatchers,
+  ah(async (req, res) => {
+    const cutoff = new Date(Date.now() - OPEN_TASK_WINDOW_MS);
+    const stale = { OR: [expiredOpenWhere(cutoff), expiredAssignedWhere(cutoff)] } satisfies Prisma.TaskWhereInput;
+    const deleted = await prisma.$transaction(async (tx) => {
+      const task = await tx.task.findFirst({ where: { AND: [{ id: req.params.id }, stale] }, select: { id: true, code: true, requestId: true, status: true } });
+      if (!task) throw conflict('Only unassigned tasks or assignments that waited over 24 hours can be deleted');
+      const result = await tx.task.deleteMany({ where: { AND: [{ id: task.id }, stale] } });
+      if (!result.count) throw conflict('This task has changed. Refresh the list and try again.');
+      if (task.requestId) await tx.serviceRequest.update({ where: { id: task.requestId }, data: { status: 'OPEN' } });
+      return task;
+    });
+    await audit(me(req).id, 'TASK_DELETED', 'Task', deleted.id, `Deleted expired ${deleted.status === 'OPEN' ? 'unassigned task' : 'assignment'} ${deleted.code} after 24 hours`);
+    res.status(204).end();
   }),
 );
 
@@ -346,7 +453,7 @@ tasksRouter.post(
  */
 export async function checkoutBlockers(userId: string) {
   const open = await prisma.task.findMany({
-    where: { assigneeId: userId, status: { in: ['ASSIGNED', 'IN_PROGRESS'] }, ...notFuture() },
+    where: { assigneeId: userId, status: { in: ['ASSIGNED', 'IN_PROGRESS'] }, NOT: expiredAssignedWhere(), ...notFuture() },
     select: { id: true, code: true, title: true, status: true, customerName: true },
     orderBy: { assignedAt: 'asc' },
   });
@@ -505,6 +612,9 @@ tasksRouter.post(
     const task = await loadTask(req.params.id);
     mustBeAssignee(task, userId);
     if (task.status !== 'ASSIGNED') throw conflict(`Task is already ${task.status.toLowerCase().replace('_', ' ')}`);
+    if (await prisma.task.count({ where: { AND: [{ id: task.id }, expiredAssignedWhere()] } })) {
+      throw conflict('This assignment has expired. Ask dispatch to reassign it before starting.', 'EXPIRED_ASSIGNMENT');
+    }
     if (task.scheduledFor && task.scheduledFor > todayDate()) throw conflict(`This task is for ${dayLabel(task.scheduledFor)}`, 'NOT_YET');
 
     // A job started offline counts for the day it was really started, even if it is sent later

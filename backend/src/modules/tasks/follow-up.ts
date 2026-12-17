@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { env } from '../../config/env';
 import { prisma } from '../../lib/prisma';
 import { time, workDateOf } from '../../lib/time';
@@ -16,6 +17,7 @@ import { notify, notifyRoles } from '../notifications/notifications.service';
  */
 
 const MIN = 60_000;
+const ASSIGNMENT_WINDOW_MS = 24 * 60 * MIN;
 const OFFICE = ['ADMIN', 'SUPERVISOR'] as const;
 
 /** Minutes past midnight, company time. */
@@ -31,9 +33,17 @@ export async function runFollowUp(now = new Date(), opts: { anyHour?: boolean } 
   if (!opts.anyHour && (minute < 7 * 60 || minute >= 20 * 60)) return { reminded: 0, alerted: 0 };
   const today = workDateOf(now);
   const ago = (m: number) => new Date(now.getTime() - m * MIN);
+  const expiredAssignment: Prisma.TaskWhereInput = {
+    status: 'ASSIGNED',
+    OR: [
+      { scheduledFor: null, assignedAt: { lt: new Date(now.getTime() - ASSIGNMENT_WINDOW_MS) } },
+      { scheduledFor: null, assignedAt: null, createdAt: { lt: new Date(now.getTime() - ASSIGNMENT_WINDOW_MS) } },
+      { scheduledFor: { not: null }, releasedAt: { lt: new Date(now.getTime() - ASSIGNMENT_WINDOW_MS) } },
+    ],
+  };
   const released = { OR: [{ scheduledFor: null }, { scheduledFor: { lte: today } }] };
   const tasks = await prisma.task.findMany({
-    where: { status: { in: ['ASSIGNED', 'IN_PROGRESS'] }, assigneeId: { not: null }, assignee: { active: true }, ...released },
+    where: { status: { in: ['ASSIGNED', 'IN_PROGRESS'] }, NOT: expiredAssignment, assigneeId: { not: null }, assignee: { active: true }, ...released },
     include: { assignee: { select: { id: true, name: true } } },
     take: 1000,
   });

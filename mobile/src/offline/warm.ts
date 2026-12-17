@@ -13,8 +13,8 @@ const FIELD = ['TECHNICIAN', 'SUPERVISOR'];
 const PATHS = [
   '/attendance/today',
   '/attendance/checkout-ready',
-  '/tasks?status=IN_PROGRESS,ASSIGNED',
-  '/tasks?status=IN_PROGRESS,ASSIGNED&created=today',
+  '/tasks?status=IN_PROGRESS,ASSIGNED&assignment=active',
+  '/tasks?status=IN_PROGRESS,ASSIGNED&assignment=active&created=today',
   '/tasks?created=today',
   '/inventory/my',
   '/day-reports/mine',

@@ -14,19 +14,21 @@ export default function CareHome() {
   const user = useAuth((s) => s.user)!;
   const chats = useApi<{ conversations: ConversationRow[] }>('/chat/conversations', { poll: 15_000 });
   const requests = useApi<{ requests: ServiceRequest[] }>('/requests?status=OPEN', { poll: 30_000 });
-  const jobs = useApi<{ tasks: Task[] }>('/tasks?status=ASSIGNED,IN_PROGRESS', { poll: 30_000 });
+  const jobs = useApi<{ tasks: Task[]; expiredAssigned?: number }>('/tasks?status=ASSIGNED,IN_PROGRESS&assignment=active', { poll: 30_000 });
   const customers = useApi<{ users: User[] }>('/users?role=CUSTOMER');
-  const toAssign = useApi<{ tasks: Task[] }>('/tasks?status=OPEN', { poll: 30_000 });
+  const toAssign = useApi<{ tasks: Task[]; expired?: number }>('/tasks?status=OPEN&unassigned=active', { poll: 30_000 });
   const today = useApi<{ record: { checkInAt: string; checkOutAt: string | null; status: string; shiftStart: string } | null; shiftStart: string }>('/attendance/today', { poll: 60_000 });
   const register = useApi<{ records: { checkOutAt: string | null; user?: { role: string } }[]; absent: { role: string }[] }>('/attendance', { poll: 60_000 });
   const refresh = () => Promise.all([chats.refresh(), requests.refresh(), jobs.refresh(), customers.refresh(), toAssign.refresh(), register.refresh(), today.refresh()]);
   const waitingJobs = toAssign.data?.tasks.length ?? 0;
+  const expiredJobs = toAssign.data?.expired ?? 0;
   const techsIn = (register.data?.records ?? []).filter((r) => r.user?.role === 'TECHNICIAN' && !r.checkOutAt).length;
   const techsOut = (register.data?.absent ?? []).filter((p) => p.role === 'TECHNICIAN').length;
 
   const unread = (chats.data?.conversations ?? []).filter((c) => c.unread > 0).length;
   const openRequests = requests.data?.requests.length ?? 0;
   const onRoad = (jobs.data?.tasks ?? []).filter((t) => t.status === 'IN_PROGRESS').length;
+  const expiredAssignments = jobs.data?.expiredAssigned ?? 0;
   const waiting = (customers.data?.users ?? []).filter((u) => u.active && u.mustChangePassword);
 
   const record = today.data?.record ?? null;
@@ -86,9 +88,9 @@ export default function CareHome() {
         items={[
           { key: 'chats', title: 'Support chats', status: unread ? `${unread} waiting for a reply` : 'All answered', icon: 'chatbubbles-outline', badge: unread, onPress: () => router.push('/support') },
           { key: 'req', title: 'Customer requests', status: openRequests ? `${openRequests} new` : 'None new', icon: 'megaphone-outline', badge: openRequests, onPress: () => router.push('/care-requests') },
-          { key: 'assign', title: 'Tasks to assign', status: waitingJobs ? `${waitingJobs} waiting for a technician` : 'Nothing waiting', icon: 'time-outline', badge: waitingJobs, onPress: () => router.push('/care-jobs') },
+          { key: 'assign', title: 'Tasks to assign', status: waitingJobs ? `${waitingJobs} waiting${expiredJobs ? ` · ${expiredJobs} expired` : ''}` : expiredJobs ? `${expiredJobs} expired · over 24 hours` : 'Nothing waiting', icon: 'time-outline', badge: waitingJobs + expiredJobs, onPress: () => router.push('/care-jobs') },
           { key: 'in', title: 'Who is in', status: `${techsIn} technicians in · ${techsOut} not in`, icon: 'people-outline', onPress: () => router.push('/team-today') },
-          { key: 'jobs', title: 'Tasks today', status: `${jobs.data?.tasks.length ?? 0} open · ${onRoad} in progress`, icon: 'navigate-outline', onPress: () => router.push('/care-jobs') },
+          { key: 'jobs', title: 'Tasks today', status: `${jobs.data?.tasks.length ?? 0} open · ${onRoad} in progress${expiredAssignments ? ` · ${expiredAssignments} expired assignment${expiredAssignments === 1 ? '' : 's'}` : ''}`, icon: 'navigate-outline', onPress: () => router.push('/care-jobs') },
           { key: 'report', title: 'Daily report', status: 'Upload the call-centre report', icon: 'cloud-upload-outline', onPress: () => router.push('/day-report') },
           { key: 'new', title: 'New customer login', status: 'Make an account and send it', icon: 'person-add-outline', onPress: () => router.push('/admin/user-new?role=CUSTOMER') },
         ]}

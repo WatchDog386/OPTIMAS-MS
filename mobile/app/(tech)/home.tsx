@@ -58,7 +58,7 @@ function pickNext(jobs: Task[]) {
 export default function TechHome() {
   const user = useAuth((s) => s.user)!;
   const today = useApi<Today>('/attendance/today', { poll: 60_000 });
-  const open = useApi<{ tasks: Task[] }>('/tasks?status=IN_PROGRESS,ASSIGNED', { poll: 30_000 });
+  const open = useApi<{ tasks: Task[] }>('/tasks?status=IN_PROGRESS,ASSIGNED&assignment=active', { poll: 30_000 });
   const done = useApi<{ tasks: Task[] }>('/tasks?status=COMPLETED,VERIFIED', { poll: 120_000 });
   const stock = useApi<{ pending: SerialUnit[]; units: SerialUnit[] }>('/inventory/my', { poll: 60_000 });
   const unread = useApi<{ unread: number }>('/notifications/unread-count', { poll: 30_000 });

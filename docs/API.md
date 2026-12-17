@@ -67,7 +67,12 @@ A `photoId` must be used by its action within 10 minutes, once.
 ## Tasks (jobs)
 | Method | Path | Who | Body / notes |
 |---|---|---|---|
-| GET | `/tasks?status=A,B&assigneeId=` | all | technicians only see their own |
+| GET | `/tasks?status=A,B&assigneeId=&created=` | all | technicians only see their own; `created` accepts `today` or `earlier`. Today's results include an `earlier` count; the earlier filter returns only older tasks. |
+| GET | `/tasks?status=OPEN&unassigned=` | dispatchers | `unassigned` accepts `active` or `expired`; active results include the expired count |
+| GET | `/tasks?status=ASSIGNED,IN_PROGRESS&assignment=` | all | regular lists hide assignments after 24 hours; scheduled assignments age from release; `assignment` accepts `active` or `expired`, and active results include an `expiredAssigned` count |
+| DELETE | `/tasks/expired-open` | dispatchers | deletes all unassigned tasks that waited in the queue over 24 hours; scheduled tasks age from release; linked customer requests are reopened |
+| DELETE | `/tasks/expired-assigned` | dispatchers | deletes all assignments older than 24 hours; linked customer requests are reopened |
+| DELETE | `/tasks/:id` | dispatchers | deletes one expired unassigned task or assignment; linked customer requests are reopened |
 | GET | `/tasks/:id` | assignee, K S A | includes photos & materials |
 | POST | `/tasks` | S A | `{ title, type, priority?, customerName, customerPhone?, customerAccount?, address, lat?, lng?, dueAt?, assigneeId, description? }` |
 | PATCH | `/tasks/:id` | S A | edit / reassign (only while `ASSIGNED`) |

@@ -8,6 +8,7 @@ import { homeFor, useAuth } from '../../store/auth';
 import { fonts, isDark, setThemeMode } from '../../theme';
 import { useDesktop } from '../../theme/desktop';
 import { Text } from '../Text';
+import { signOutCurrentUser } from '../../utils/session';
 
 /** The Business-SME desktop colours: navy rail, light page. */
 export { desk } from '../../theme/desk';
@@ -180,7 +181,15 @@ function Frame({ path, children }: { path: string; children: ReactNode }) {
             </View>
           ))}
         </ScrollView>
-        <View style={styles.railBottom}>{nav.bottom.map(link)}</View>
+        <View style={styles.railBottom}>
+          {nav.bottom.map(link)}
+          <Pressable onPress={() => void signOutCurrentUser()} style={({ pressed }) => [styles.signOut, pressed && { backgroundColor: desk.navHover }]} accessibilityRole="button" accessibilityLabel="Sign out">
+            <Ionicons name="log-out-outline" size={16} color="#FCA5A5" />
+            <Text variant="body" color="#FCA5A5" fixedColor style={styles.itemText}>
+              Sign out
+            </Text>
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.main}>
@@ -240,6 +249,7 @@ const styles = StyleSheet.create({
   badge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: desk.red, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: fonts.semibold, fontSize: 11, lineHeight: 13 },
   railBottom: { paddingVertical: 8, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
+  signOut: { flexDirection: 'row', alignItems: 'center', gap: 11, height: 34, paddingHorizontal: 18, borderRadius: 4 },
   main: { flex: 1, minWidth: 0 },
   // The white top bar: page title on the left, dark mode, search, alerts and you on the right
   bar: { height: 66, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 30, backgroundColor: desk.bar, borderBottomWidth: 1, borderBottomColor: desk.border },

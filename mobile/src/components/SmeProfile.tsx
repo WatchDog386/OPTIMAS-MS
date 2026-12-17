@@ -9,17 +9,15 @@ import { useApi } from '../hooks/useApi';
 import { useAuth } from '../store/auth';
 import { usePageLoad } from '../store/pageLoad';
 import { fonts } from '../theme';
-import { confirmAction } from '../utils/confirm';
 import { humanize } from '../utils/format';
-import { unregisterPush } from '../utils/push';
+import { signOutCurrentUser } from '../utils/session';
 import { changeAvatar, removeAvatar } from '../utils/avatar';
 import { ProfileInstallCard } from './InstallPrompt';
 import { useLocationSetting } from './LocationSetting';
 import { usePrivacyItems } from './PrivacyRows';
 import { TAB_BAR_CLEARANCE } from './Screen';
 import { ShiftCard } from './ShiftCard';
-import { ProfileRing, SME, SmeAppBar, useScrolledBar, SmeLogOut, SmeRow, SmeSection } from './SmeKit';
-import { unsentCount } from '../offline/outbox';
+import { ProfileRing, SME, SmeAppBar, useScrolledBar, SmeRow, SmeSection } from './SmeKit';
 import { Text } from './Text';
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -66,21 +64,20 @@ export function SmeProfilePage({ tools = [], children, tabs = true }: { tools?: 
   const allTools: ProfileTool[] = managers
     ? [...tools, { key: 'edit', icon: 'create-outline', title: 'Edit my details', sub: 'Name, phone, e-mail and region', onPress: () => router.push(`/admin/user-edit?id=${user.id}` as never) }]
     : tools;
-  const signOut = async () => {
-    // Work saved offline stays on this phone and is sent after the next sign-in, but say so first
-    const unsent = unsentCount();
-    const ask = unsent
-      ? `${unsent} thing${unsent === 1 ? '' : 's'} you did offline ha${unsent === 1 ? 's' : 've'} not reached the office yet. They stay on this phone and are sent when you sign in again. Log out anyway?`
-      : 'Are you sure you want to log out?'
-    if (!(await confirmAction('Log out', ask, 'Log out'))) return;
-    await unregisterPush();
-    await useAuth.getState().logout();
-    router.replace('/login');
-  };
-
   return (
     <View style={styles.root}>
-      <SmeAppBar title="My Profile" scrolled={bar.scrolled} />
+      <SmeAppBar
+        title="My Profile"
+        scrolled={bar.scrolled}
+        right={
+          <Pressable onPress={() => void signOutCurrentUser()} accessibilityRole="button" accessibilityLabel="Sign out" style={({ pressed }) => [styles.signOut, pressed && { opacity: 0.65 }]}>
+            <Ionicons name="log-out-outline" size={17} color="#B42318" />
+            <Text variant="label" color="#B42318" fixedColor style={{ fontFamily: fonts.semibold, fontSize: 12 }}>
+              Sign out
+            </Text>
+          </Pressable>
+        }
+      />
       <ScrollView onScroll={bar.onScroll} scrollEventThrottle={32} contentContainerStyle={[styles.body, { paddingBottom: (tabs ? TAB_BAR_CLEARANCE : 32) + insets.bottom }]} showsVerticalScrollIndicator={false}>
         <View style={styles.head}>
           <ProfileRing percent={completion(user)} initial={user.name?.charAt(0).toUpperCase()} photo={user.avatarUrl} onEdit={() => void photo(changeAvatar)} />
@@ -137,7 +134,6 @@ export function SmeProfilePage({ tools = [], children, tabs = true }: { tools?: 
           ))}
         </SmeSection>
 
-        <SmeLogOut onPress={signOut} />
         <Text variant="label" color={SME.fg4} fixedColor align="center" style={{ fontSize: 11 }}>
           Optimas MS · © 2026 Optimas Technologies Ltd.
         </Text>
@@ -161,6 +157,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: SME.page },
   body: { paddingHorizontal: 20, paddingTop: 8, gap: 24, maxWidth: 672, width: '100%', alignSelf: 'center' },
   head: { alignItems: 'center', paddingTop: 16 },
+  signOut: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, minHeight: 40, paddingHorizontal: 4 },
   name: { fontFamily: fonts.medium, fontSize: 16, marginTop: 28, marginBottom: 6 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   remove: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 10, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
