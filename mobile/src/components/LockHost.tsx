@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,7 +8,7 @@ import { useAuth } from '../store/auth';
 import { endExcuse, leavingExcused, useLock } from '../store/lock';
 import { promptDialog, toast } from '../store/feedback';
 import { fonts } from '../theme';
-import { biometricProblem, lockKeyOnThisDevice, prepareBiometric, rememberFingerprintAccount, unlockWithBiometric } from '../utils/biometric';
+import { biometricProblem, lockKeyOnThisDevice, prepareBiometric, rememberFingerprintAccount, unlockWithBiometric, type BiometricStep } from '../utils/biometric';
 import { firstName } from '../utils/format';
 import { setThemeColor, STATUS_BAR_COLOR } from '../utils/install';
 import { Text } from './Text';
@@ -105,6 +105,7 @@ const LOCK = { bg: '#121314', card: '#1E1F21', green: '#7CB82F', text: '#FFFFFF'
  */
 function LockScreen({ onUnlocked }: { name: string; onUnlocked: () => void }) {
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<BiometricStep>('preparing');
   useEffect(() => {
     void prepareBiometric('unlock');
   }, []);
@@ -112,8 +113,9 @@ function LockScreen({ onUnlocked }: { name: string; onUnlocked: () => void }) {
   const unlock = async () => {
     if (busy) return;
     setBusy(true);
+    setStep('preparing');
     try {
-      if (await unlockWithBiometric()) onUnlocked();
+      if (await unlockWithBiometric(setStep)) onUnlocked();
     } catch (e) {
       // Closing the phone's prompt is not worth a pop-up; anything else says why
       const n = (e as { name?: string })?.name;
@@ -136,7 +138,7 @@ function LockScreen({ onUnlocked }: { name: string; onUnlocked: () => void }) {
   };
 
   return (
-    <LockedView busy={busy} onUnlock={unlock} onLogin={password} />
+    <LockedView busy={busy} step={step} onUnlock={unlock} onLogin={password} />
   );
 }
 
@@ -144,7 +146,7 @@ function LockScreen({ onUnlocked }: { name: string; onUnlocked: () => void }) {
  * The look of the lock: the app's dark pop-up card ("Optimas Locked", a lock, a green Unlock button),
  * with optional small links underneath. Used by the in-app lock and by the sign-in page when fingerprint is set up.
  */
-export function LockedView({ busy, onUnlock, onLogin }: { busy: boolean; onUnlock: () => void; onLogin: () => void }) {
+export function LockedView({ busy, step = 'preparing', onUnlock, onLogin }: { busy: boolean; step?: BiometricStep; onUnlock: () => void; onLogin: () => void }) {
   const insets = useSafeAreaInsets();
   // The fingerprint prompt opens by itself: when the lock appears and whenever the app comes back to the
   // front, so a touch on the sensor is all it takes. The button is there if the prompt was closed.
@@ -179,7 +181,7 @@ export function LockedView({ busy, onUnlock, onLogin }: { busy: boolean; onUnloc
           🔒
         </Text>
         <Text variant="body" color={LOCK.muted} fixedColor style={styles.message}>
-          Touch the fingerprint sensor to unlock.
+          {busy && step === 'preparing' ? 'Preparing fingerprint sign-in. Please wait…' : busy && step === 'checking' ? 'Checking your sign-in…' : 'Touch the fingerprint sensor to unlock.'}
         </Text>
         {/* Two ways in: Login (password) and the fingerprint */}
         <View style={styles.row}>
@@ -191,7 +193,7 @@ export function LockedView({ busy, onUnlock, onLogin }: { busy: boolean; onUnloc
           </Pressable>
           <Pressable onPress={onUnlock} disabled={busy} accessibilityRole="button" accessibilityLabel="Unlock with fingerprint" style={({ pressed }) => [styles.btn, styles.finger, busy && { opacity: 0.6 }, pressed && styles.pressed]}>
             <LinearGradient colors={['#7CB82F', '#4E8A1C']} style={StyleSheet.absoluteFill} />
-            <Ionicons name="finger-print" size={28} color={LOCK.text} />
+            {busy ? <ActivityIndicator size="small" color={LOCK.text} /> : <Ionicons name="finger-print" size={28} color={LOCK.text} />}
           </Pressable>
         </View>
       </View>

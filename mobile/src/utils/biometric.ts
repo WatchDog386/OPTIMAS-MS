@@ -40,11 +40,30 @@ type AuthOptions = Parameters<typeof startAuthentication>[0]['optionsJSON'];
  * (iPhones refuse it when a network wait comes in between). They are used once and kept 4 minutes.
  */
 const FRESH_MS = 4 * 60_000;
+const PREPARE_WAIT_MS = 2_000;
 let ready: { kind: 'register' | 'unlock'; at: number; options: RegOptions | AuthOptions } | null = null;
 
 let fetching: Promise<void> | null = null;
 
+export type BiometricStep = 'preparing' | 'prompt' | 'checking';
+type BiometricProgress = (step: BiometricStep) => void;
+
+const offline = () => Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.onLine === false;
+
+async function waitFor<T>(promise: Promise<T>, ms: number): Promise<{ ready: true; value: T } | { ready: false }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<{ ready: false }>((resolve) => {
+    timer = setTimeout(() => resolve({ ready: false }), ms);
+  });
+  const result = await Promise.race([promise.then((value) => ({ ready: true as const, value })), timeout]);
+  if (timer) clearTimeout(timer);
+  return result;
+}
+
 export function prepareBiometric(kind: 'register' | 'unlock') {
+  // A remembered passkey can unlock the saved session offline. Don't leave the lock screen waiting for
+  // a challenge request that cannot complete while the phone has no connection.
+  if (kind === 'unlock' && offline()) return Promise.resolve();
   // The server keeps one challenge per person, so only one fetch at a time and only the latest counts
   if (fetching || (ready && ready.kind === kind && Date.now() - ready.at < FRESH_MS)) return fetching ?? Promise.resolve();
   fetching = api<RegOptions | AuthOptions>(kind === 'register' ? '/auth/passkeys/register-options' : '/auth/passkeys/unlock-options', { body: {} })
@@ -60,17 +79,34 @@ export function prepareBiometric(kind: 'register' | 'unlock') {
   return fetching;
 }
 
-async function take(kind: 'register' | 'unlock') {
-  if (fetching) await fetching;
+async function take(kind: 'register' | 'unlock'): Promise<RegOptions | AuthOptions | null> {
+  if (kind === 'unlock' && offline()) {
+    ready = null;
+    return null;
+  }
+  if (fetching) {
+    if (kind === 'unlock') {
+      const prepared = await waitFor(fetching, PREPARE_WAIT_MS);
+      if (!prepared.ready) return null;
+    } else {
+      await fetching;
+    }
+  }
   const r = ready;
   ready = null;
   if (r && r.kind === kind && Date.now() - r.at < FRESH_MS) return r.options;
-  return api<RegOptions | AuthOptions>(kind === 'register' ? '/auth/passkeys/register-options' : '/auth/passkeys/unlock-options', { body: {} });
+  const request = api<RegOptions | AuthOptions>(kind === 'register' ? '/auth/passkeys/register-options' : '/auth/passkeys/unlock-options', { body: {} });
+  if (kind === 'unlock') {
+    const prepared = await waitFor(request, PREPARE_WAIT_MS);
+    return prepared.ready ? prepared.value : null;
+  }
+  return request;
 }
 
 /** Registers this phone's sensor and turns the lock on for this device. */
 export async function enableBiometricLock(userId: string) {
-  const optionsJSON = (await take('register')) as RegOptions;
+  const optionsJSON = (await take('register')) as RegOptions | null;
+  if (!optionsJSON) throw new Error('Could not prepare fingerprint registration. Try again while connected.');
   excuseLeaving(60_000); // the phone's fingerprint prompt may count as leaving the app
   const response = await startRegistration({ optionsJSON }).finally(endExcuse);
   const device = typeof navigator !== 'undefined' ? navigator.userAgent.replace(/\s*\(.*?\)\s*/g, ' ').slice(0, 70) : undefined;
@@ -120,17 +156,21 @@ const CRED = (userId: string) => `optimas.lock.cred.${userId}`;
  * phone's own sensor decides, as WhatsApp's fingerprint lock does (the server is not needed to open the
  * app; nothing reaches the office until there is a signal, and then with the sign-in it already has).
  */
-export async function unlockWithBiometric(): Promise<boolean> {
+export async function unlockWithBiometric(onProgress?: BiometricProgress): Promise<boolean> {
   const userId = useAuth.getState().user?.id;
-  let optionsJSON: AuthOptions | null = null;
+  onProgress?.('preparing');
+  let optionsJSON: AuthOptions | null;
   try {
-    optionsJSON = (await take('unlock')) as AuthOptions;
+    optionsJSON = (await take('unlock')) as AuthOptions | null;
   } catch (e) {
     if (!(e instanceof ApiError && e.code === 'NETWORK')) throw e;
+    optionsJSON = null;
   }
-  if (!optionsJSON) return unlockOffline(userId);
+  if (!optionsJSON) return unlockOffline(userId, onProgress);
+  onProgress?.('prompt');
   excuseLeaving(60_000);
   const response = await startAuthentication({ optionsJSON }).finally(endExcuse);
+  onProgress?.('checking');
   try {
     await api('/auth/passkeys/unlock', { body: { response: response as unknown as Record<string, unknown> } });
   } catch (e) {
@@ -141,11 +181,12 @@ export async function unlockWithBiometric(): Promise<boolean> {
   return true;
 }
 
-async function unlockOffline(userId?: string): Promise<boolean> {
+async function unlockOffline(userId?: string, onProgress?: BiometricProgress): Promise<boolean> {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
   const challenge = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const id = userId ? storage()?.getItem(CRED(userId)) : null;
+  onProgress?.('prompt');
   excuseLeaving(60_000);
   await startAuthentication({
     optionsJSON: {
@@ -160,10 +201,13 @@ async function unlockOffline(userId?: string): Promise<boolean> {
 }
 
 /** Sign in with fingerprint alone: enter the staff/account number, tap the sensor, get a session. */
-export async function loginWithBiometric(identifier: string): Promise<User> {
+export async function loginWithBiometric(identifier: string, onProgress?: BiometricProgress): Promise<User> {
+  onProgress?.('preparing');
   const optionsJSON = await api<AuthOptions>('/auth/passkeys/login-options', { body: { identifier } });
+  onProgress?.('prompt');
   excuseLeaving(60_000);
   const response = await startAuthentication({ optionsJSON: optionsJSON as unknown as AuthOptions }).finally(endExcuse);
+  onProgress?.('checking');
   const { token, user } = await api<{ token: string; user: User }>('/auth/passkeys/login', {
     body: { identifier, response: response as unknown as Record<string, unknown> },
   });

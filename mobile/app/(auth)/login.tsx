@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Animated, Easing, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,7 +8,7 @@ import type { User } from '../../src/api/types';
 import { Button, GlassBackground, Input, Reveal, SignInLoader, Text } from '../../src/components';
 import { afterLogin, useAuth } from '../../src/store/auth';
 import { colors, fonts, isDark, radius, space } from '../../src/theme';
-import { biometricAvailable, biometricProblem, fingerprintAccount, loginWithBiometric } from '../../src/utils/biometric';
+import { biometricAvailable, biometricProblem, fingerprintAccount, loginWithBiometric, type BiometricStep } from '../../src/utils/biometric';
 import { LockedView } from '../../src/components/LockHost';
 import { useInstallAction } from '../../src/components/InstallPrompt';
 import { toast } from '../../src/store/feedback';
@@ -37,10 +37,18 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState<User | null>(null);
   const [bioAvailable, setBioAvailable] = useState(false);
+  const [bioChecking, setBioChecking] = useState(true);
   const [bioBusy, setBioBusy] = useState(false);
+  const [bioStep, setBioStep] = useState<BiometricStep>('preparing');
 
   useEffect(() => {
-    void biometricAvailable().then(setBioAvailable);
+    let active = true;
+    void biometricAvailable()
+      .then((available) => active && setBioAvailable(available))
+      .finally(() => active && setBioChecking(false));
+    return () => {
+      active = false;
+    };
   }, []);
 
   const signInWithFingerprint = async () => {
@@ -49,9 +57,10 @@ export default function Login() {
       return;
     }
     setError(null);
+    setBioStep('preparing');
     setBioBusy(true);
     try {
-      const user = await loginWithBiometric(identifier.trim());
+      const user = await loginWithBiometric(identifier.trim(), setBioStep);
       setSignedIn(user);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Fingerprint sign-in failed');
@@ -104,11 +113,13 @@ export default function Login() {
   // Fingerprint set up on this phone: come back in with it (or the phone's screen lock), no password
   const [fp, setFp] = useState(() => (Platform.OS === 'web' ? fingerprintAccount() : null));
   const [fpBusy, setFpBusy] = useState(false);
+  const [fpStep, setFpStep] = useState<BiometricStep>('preparing');
   const fpUnlock = async () => {
     if (!fp || fpBusy) return;
     setFpBusy(true);
+    setFpStep('preparing');
     try {
-      setSignedIn(await loginWithBiometric(fp.staffNo));
+      setSignedIn(await loginWithBiometric(fp.staffNo, setFpStep));
     } catch (e) {
       const n = (e as { name?: string })?.name;
       if (n !== 'NotAllowedError' && n !== 'AbortError') toast.error('Not unlocked', biometricProblem(e));
@@ -118,7 +129,7 @@ export default function Login() {
   };
   if (fp && !signedIn) {
     return (
-      <LockedView busy={fpBusy} onUnlock={fpUnlock} onLogin={() => (setIdentifier(fp.staffNo), setFp(null))} />
+      <LockedView busy={fpBusy} step={fpStep} onUnlock={fpUnlock} onLogin={() => (setIdentifier(fp.staffNo), setFp(null))} />
     );
   }
 
@@ -212,7 +223,12 @@ export default function Login() {
                   </View>
                 ) : null}
 
-                {bioAvailable ? (
+                {bioChecking ? (
+                  <View style={styles.bioWaiting} accessibilityLiveRegion="polite">
+                    <ActivityIndicator size="small" color={colors.primary} />
+                    <Text variant="bodySm" color={colors.textMuted}>Preparing fingerprint sign-in… please wait.</Text>
+                  </View>
+                ) : bioAvailable ? (
                   <View style={styles.bioRow}>
                     <Pressable
                       onPress={signInWithFingerprint}
@@ -221,9 +237,9 @@ export default function Login() {
                       accessibilityLabel="Sign in with your fingerprint"
                       style={[{ ...styles.bioButton, backgroundColor: '#25D366' }, !identifier.trim() && styles.bioButtonOff]}
                     >
-                      <Ionicons name={bioBusy ? 'reload-circle' : 'finger-print'} size={22} color={colors.white} />
+                      {bioBusy ? <ActivityIndicator size="small" color={colors.white} /> : <Ionicons name="finger-print" size={22} color={colors.white} />}
                       <Text variant="label" style={[styles.bioText, { color: colors.white, fontWeight: '600' }]}>
-                        {bioBusy ? 'Touch the sensor…' : 'Sign in with fingerprint'}
+                        {bioBusy ? bioStep === 'preparing' ? 'Preparing fingerprint… please wait' : bioStep === 'checking' ? 'Checking your sign-in…' : 'Touch the sensor…' : 'Sign in with fingerprint'}
                       </Text>
                     </Pressable>
                   </View>
@@ -295,6 +311,7 @@ const styles = StyleSheet.create({
   signIn: { borderRadius: CORNER, marginTop: 4 },
   eye: { position: 'absolute', right: space.lg, bottom: 18 },
   bioRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: 10 },
+  bioWaiting: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, paddingVertical: space.md, marginTop: 10 },
   bioButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 52, borderRadius: CORNER, paddingHorizontal: space.md, shadowColor: '#1C1D1F', shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
   bioButtonOff: { opacity: 0.55 },
   bioText: { fontFamily: fonts.semibold, fontSize: 15 },
