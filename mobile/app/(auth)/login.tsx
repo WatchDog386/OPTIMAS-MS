@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -10,6 +10,7 @@ import { afterLogin, useAuth } from '../../src/store/auth';
 import { colors, fonts, isDark, radius, space } from '../../src/theme';
 import { biometricAvailable, biometricProblem, fingerprintAccount, loginWithBiometric, type BiometricStep } from '../../src/utils/biometric';
 import { LockedView } from '../../src/components/LockHost';
+import { Splash } from '../../src/components/Splash';
 import { useInstallAction } from '../../src/components/InstallPrompt';
 import { toast } from '../../src/store/feedback';
 
@@ -38,16 +39,28 @@ export default function Login() {
   const [signedIn, setSignedIn] = useState<User | null>(null);
   const [bioAvailable, setBioAvailable] = useState(false);
   const [bioChecking, setBioChecking] = useState(true);
+  const [loginFieldsReady, setLoginFieldsReady] = useState(false);
+  const [loginSplashDone, setLoginSplashDone] = useState(false);
+  const loginFields = useRef(new Set<string>());
+  const hideLoginSplash = useCallback(() => setLoginSplashDone(true), []);
   const [bioBusy, setBioBusy] = useState(false);
   const [bioStep, setBioStep] = useState<BiometricStep>('preparing');
 
   useEffect(() => {
     let active = true;
-    void biometricAvailable()
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const fallback = new Promise<boolean>((resolve) => {
+      timeout = setTimeout(() => resolve(false), 5000);
+    });
+    void Promise.race([biometricAvailable(), fallback])
       .then((available) => active && setBioAvailable(available))
-      .finally(() => active && setBioChecking(false));
+      .finally(() => {
+        if (timeout) clearTimeout(timeout);
+        if (active) setBioChecking(false);
+      });
     return () => {
       active = false;
+      if (timeout) clearTimeout(timeout);
     };
   }, []);
 
@@ -109,6 +122,10 @@ export default function Login() {
     set(v);
     if (error) setError(null);
   };
+  const markLoginFieldReady = (field: string) => () => {
+    loginFields.current.add(field);
+    if (loginFields.current.size === 2) setLoginFieldsReady(true);
+  };
 
   // Fingerprint set up on this phone: come back in with it (or the phone's screen lock), no password
   const [fp, setFp] = useState(() => (Platform.OS === 'web' ? fingerprintAccount() : null));
@@ -127,9 +144,13 @@ export default function Login() {
       setFpBusy(false);
     }
   };
+  const loginReady = !bioChecking && (!!fp || loginFieldsReady);
   if (fp && !signedIn) {
     return (
-      <LockedView busy={fpBusy} step={fpStep} onUnlock={fpUnlock} onLogin={() => (setIdentifier(fp.staffNo), setFp(null))} />
+      <View style={{ flex: 1 }}>
+        <LockedView busy={fpBusy} step={fpStep} onUnlock={fpUnlock} onLogin={() => (setIdentifier(fp.staffNo), setFp(null))} />
+        {!loginSplashDone ? <Splash fontsReady={true} ready={loginReady} onDone={hideLoginSplash} /> : null}
+      </View>
     );
   }
 
@@ -187,6 +208,7 @@ export default function Login() {
                   textContentType="username"
                   value={identifier}
                   onChangeText={onChange(setIdentifier)}
+                  onLayout={markLoginFieldReady('identifier')}
                   onSubmitEditing={() => passwordRef.current?.focus()}
                   blurOnSubmit={false}
                   returnKeyType="next"
@@ -205,6 +227,7 @@ export default function Login() {
                     autoCorrect={false}
                     value={password}
                     onChangeText={onChange(setPassword)}
+                    onLayout={markLoginFieldReady('password')}
                     onSubmitEditing={submit}
                     returnKeyType="go"
                     fieldStyle={styles.field}
@@ -223,12 +246,7 @@ export default function Login() {
                   </View>
                 ) : null}
 
-                {bioChecking ? (
-                  <View style={styles.bioWaiting} accessibilityLiveRegion="polite">
-                    <ActivityIndicator size="small" color={colors.primary} />
-                    <Text variant="bodySm" color={colors.textMuted}>Preparing fingerprint sign-in… please wait.</Text>
-                  </View>
-                ) : bioAvailable ? (
+                {bioAvailable ? (
                   <View style={styles.bioRow}>
                     <Pressable
                       onPress={signInWithFingerprint}
@@ -280,6 +298,7 @@ export default function Login() {
         </ScrollView>
       </KeyboardAvoidingView>
       {installer.sheet}
+      {!loginSplashDone ? <Splash fontsReady={true} ready={loginReady} onDone={hideLoginSplash} /> : null}
       {signedIn ? <SignInLoader user={signedIn} onDone={() => router.replace(afterLogin(signedIn) as never)} /> : null}
     </View>
   );
@@ -311,7 +330,6 @@ const styles = StyleSheet.create({
   signIn: { borderRadius: CORNER, marginTop: 4 },
   eye: { position: 'absolute', right: space.lg, bottom: 18 },
   bioRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: 10 },
-  bioWaiting: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, paddingVertical: space.md, marginTop: 10 },
   bioButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 52, borderRadius: CORNER, paddingHorizontal: space.md, shadowColor: '#1C1D1F', shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
   bioButtonOff: { opacity: 0.55 },
   bioText: { fontFamily: fonts.semibold, fontSize: 15 },
