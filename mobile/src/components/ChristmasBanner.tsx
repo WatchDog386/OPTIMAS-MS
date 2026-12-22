@@ -3,7 +3,25 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Text } from './Text';
-import { fonts, space } from '../theme';
+import { fonts, isDark, space } from '../theme';
+
+const festiveColors = isDark
+  ? {
+      background: ['#10432B', '#0A2418'] as const,
+      wire: '#A8B9A5',
+      branch: '#286E3D',
+      branchLight: '#39854C',
+      title: '#F5FFF6',
+      subtitle: '#E0EAE0',
+    }
+  : {
+      background: ['#E6F5E9', '#F3FAF4'] as const,
+      wire: '#7D8879',
+      branch: '#155B35',
+      branchLight: '#287A43',
+      title: '#2D9447',
+      subtitle: '#28352D',
+    };
 
 const bulbs = [
   { x: 8, top: 28, color: '#E94B58' },
@@ -18,14 +36,14 @@ const bulbs = [
 export function ChristmasBanner({ children }: { children?: ReactNode }) {
   return (
     <View style={styles.banner}>
-      <LinearGradient colors={['#E6F5E9', '#F3FAF4']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={festiveColors.background} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
       <View pointerEvents="none" style={styles.decorations}>
         <Svg width="100%" height={68} viewBox="0 0 360 68" preserveAspectRatio="none">
-          <Path d="M0 5 C42 27 77 30 120 12 C160 -5 200 -5 240 13 C284 32 319 29 360 5" fill="none" stroke="#7D8879" strokeWidth={1.5} />
-          <Path d="M30 20v10 M79 29v8 M130 16v12 M180 8v9 M230 17v12 M281 29v8 M330 21v9" fill="none" stroke="#7D8879" strokeWidth={1.2} />
-          <Path d="M0 0 C18 4 25 16 48 24 M360 0 C342 4 335 16 312 24" fill="none" stroke="#155B35" strokeWidth={5} />
-          <Path d="M4 2l9 1-3 9 12-4-1 11 14-4-1 11 13-4 M356 2l-9 1 3 9-12-4 1 11-14-4 1 11-13-4" fill="none" stroke="#287A43" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
-          <Path d="M9 2l7 2 M20 8l7 2 M31 15l8 1 M351 2l-7 2 M340 8l-7 2 M329 15l-8 1" fill="none" stroke="#3B9250" strokeWidth={2} strokeLinecap="round" />
+          <Path d="M0 5 C42 27 77 30 120 12 C160 -5 200 -5 240 13 C284 32 319 29 360 5" fill="none" stroke={festiveColors.wire} strokeWidth={1.5} />
+          <Path d="M30 20v10 M79 29v8 M130 16v12 M180 8v9 M230 17v12 M281 29v8 M330 21v9" fill="none" stroke={festiveColors.wire} strokeWidth={1.2} />
+          <Path d="M0 0 C18 4 25 16 48 24 M360 0 C342 4 335 16 312 24" fill="none" stroke={festiveColors.branch} strokeWidth={5} />
+          <Path d="M4 2l9 1-3 9 12-4-1 11 14-4-1 11 13-4 M356 2l-9 1 3 9-12-4 1 11-14-4 1 11-13-4" fill="none" stroke={festiveColors.branchLight} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+          <Path d="M9 2l7 2 M20 8l7 2 M31 15l8 1 M351 2l-7 2 M340 8l-7 2 M329 15l-8 1" fill="none" stroke={festiveColors.branchLight} strokeWidth={2} strokeLinecap="round" />
         </Svg>
         {bulbs.map((bulb) => (
           <View key={bulb.x} style={[styles.bulb, { left: `${bulb.x}%`, top: bulb.top, backgroundColor: bulb.color, shadowColor: bulb.color }]} />
@@ -40,10 +58,10 @@ export function ChristmasBanner({ children }: { children?: ReactNode }) {
       <View style={styles.content}>
         {children ?? (
           <>
-            <Text style={styles.title} fixedColor>
+            <Text style={[styles.title, { color: festiveColors.title }]} fixedColor>
               Merry Christmas!
             </Text>
-            <Text style={styles.subtitle} fixedColor>
+            <Text style={[styles.subtitle, { color: festiveColors.subtitle }]} fixedColor>
               Wishing you a bright New Year
             </Text>
           </>
@@ -79,6 +97,6 @@ const styles = StyleSheet.create({
   leftDecor: { position: 'absolute', top: 36, left: '7%', fontSize: 24 },
   rightDecor: { position: 'absolute', top: 36, right: '7%', fontSize: 24 },
   content: { justifyContent: 'center', minHeight: 48 },
-  title: { color: '#2D9447', fontFamily: fonts.bold, fontSize: 18, lineHeight: 22 },
-  subtitle: { color: '#28352D', fontFamily: fonts.medium, fontSize: 16, lineHeight: 21 },
+  title: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 22 },
+  subtitle: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 21 },
 });

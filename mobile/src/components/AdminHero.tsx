@@ -267,8 +267,8 @@ function IconBtn({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMa
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
   identity: { flex: 1, minWidth: 0, gap: 1 },
-  holidayTitle: { color: '#2D9447', fontFamily: fonts.bold, fontSize: 17, lineHeight: 21 },
-  holidayName: { color: '#26332B', fontFamily: fonts.medium, fontSize: 16, lineHeight: 20 },
+  holidayTitle: { color: isDark ? '#F5FFF6' : '#2D9447', fontFamily: fonts.bold, fontSize: 17, lineHeight: 21 },
+  holidayName: { color: isDark ? '#FFFFFF' : '#26332B', fontFamily: fonts.medium, fontSize: 16, lineHeight: 20 },
   icons: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   iconBtn: {
     width: 34,

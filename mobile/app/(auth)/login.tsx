@@ -316,7 +316,7 @@ const styles = StyleSheet.create({
   column: { flex: 1, paddingHorizontal: space.lg },
   brandText: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 20, letterSpacing: -0.2 },
   loginFestiveRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  loginGreeting: { color: '#2D9447', fontFamily: fonts.bold, fontSize: 18, lineHeight: 22 },
+  loginGreeting: { color: isDark ? '#F5FFF6' : '#2D9447', fontFamily: fonts.bold, fontSize: 18, lineHeight: 22 },
   capsule: { flexDirection: 'row', alignItems: 'center', height: 36, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: 'rgba(28,29,31,0.08)', shadowColor: '#1C1D1F', shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
   capsuleHalf: { width: 44, height: 36, alignItems: 'center', justifyContent: 'center' },
   capsuleLine: { width: StyleSheet.hairlineWidth, height: 18, backgroundColor: 'rgba(28,29,31,0.18)' },
