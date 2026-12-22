@@ -177,6 +177,9 @@ export default function Login() {
                 </View>
               </View>
             </View>
+            <View style={styles.christmasBanner}>
+              <Text style={styles.christmasText}>🎄 Merry Christmas & Happy New Year! 🎄</Text>
+            </View>
 
             {/* The Fiber-to-the-Home picture, as is — no frame, no mask; it fills the space above the form */}
             <View style={styles.heroArea} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
@@ -338,4 +341,18 @@ const styles = StyleSheet.create({
   legal: { marginTop: 4, paddingHorizontal: 12, lineHeight: 18 },
   legalLink: { textDecorationLine: 'underline', color: colors.textMuted },
   secure: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+  christmasBanner: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: 12,
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,184,255,0.3)',
+  },
+  christmasText: {
+    fontFamily: fonts.bold,
+    fontSize: 18,
+    color: '#ff0055',
+    textAlign: 'center',
+  },
 });

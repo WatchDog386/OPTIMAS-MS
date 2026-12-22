@@ -10,20 +10,25 @@ import { Text } from './Text';
 /** Dashboard top bar: glossy green avatar, centred title, bell (Business-SME header). */
 export function DashboardHeader({ name, title, profileHref }: { name: string; title: string; profileHref: '/profile' | '/more' }) {
   return (
-    <View style={styles.row}>
-      <Pressable onPress={() => router.push(profileHref)} accessibilityLabel="Profile" style={({ pressed }) => pressed && { transform: [{ scale: 0.95 }] }}>
-        <LinearGradient colors={['#9BE15D', '#4CAF2E', '#2E7D1A', '#174D0C']} start={{ x: 0.3, y: 0.2 }} end={{ x: 0.8, y: 1 }} style={styles.avatar}>
-          <View style={styles.gloss} />
-          <Text variant="h2" color={colors.white} fixedColor style={styles.initials}>
-            {initials(name)}
-          </Text>
-        </LinearGradient>
-      </Pressable>
-      <Text variant="title" align="center" numberOfLines={1} style={styles.title}>
-        {title}
-      </Text>
-      <View style={styles.actions}>
-        <NotificationBell />
+    <View>
+      <View style={styles.row}>
+        <Pressable onPress={() => router.push(profileHref)} accessibilityLabel="Profile" style={({ pressed }) => pressed && { transform: [{ scale: 0.95 }] }}>
+          <LinearGradient colors={['#9BE15D', '#4CAF2E', '#2E7D1A', '#174D0C']} start={{ x: 0.3, y: 0.2 }} end={{ x: 0.8, y: 1 }} style={styles.avatar}>
+            <View style={styles.gloss} />
+            <Text variant="h2" color={colors.white} fixedColor style={styles.initials}>
+              {initials(name)}
+            </Text>
+          </LinearGradient>
+        </Pressable>
+        <Text variant="title" align="center" numberOfLines={1} style={styles.title}>
+          {title}
+        </Text>
+        <View style={styles.actions}>
+          <NotificationBell />
+        </View>
+      </View>
+      <View style={styles.christmasBanner}>
+        <Text style={styles.christmasText}>🎄 Merry Christmas & Happy New Year! 🎄</Text>
       </View>
     </View>
   );
@@ -63,4 +68,18 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontFamily: fonts.medium, fontSize: 16 },
   actions: { flexDirection: 'row', gap: space.sm },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: space.sm },
+  christmasBanner: {
+    padding: 8,
+    marginTop: space.sm,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,184,255,0.3)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  christmasText: {
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    color: '#ff0055',
+    textAlign: 'center',
+  }
 });
