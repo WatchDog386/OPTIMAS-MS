@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, fonts, isDark, space } from '../theme';
 import { CountUp, Reveal, Skeleton } from './Motion';
 import { Text } from './Text';
+import { ChristmasBanner } from './ChristmasBanner';
 import { PILL, PILL_GREEN } from './QuickActions';
 import { router } from 'expo-router';
 import { useAuth } from '../store/auth';
@@ -66,9 +67,12 @@ function HeroBar(p: BarProps) {
       <Pressable onPress={p.onAvatar} accessibilityLabel="My account" style={({ pressed }) => [styles.avatar, pressed && { transform: [{ scale: 0.94 }] }]}>
         {photo ? <Image source={{ uri: photo }} style={styles.avatarPhoto} accessibilityLabel="My photo" /> : <Ionicons name="person" size={22} color={colors.white} />}
       </Pressable>
-      <View style={{ flex: 1, alignItems: 'center' }}>
-        <Text variant="title" numberOfLines={1} style={styles.hello}>
-          Hello {p.firstName} 👋
+      <View style={styles.identity}>
+        <Text numberOfLines={1} style={styles.holidayTitle} fixedColor>
+          Merry Christmas,
+        </Text>
+        <Text numberOfLines={1} style={styles.holidayName}>
+          {p.firstName} 🎄
         </Text>
       </View>
       <View style={styles.icons}>
@@ -92,15 +96,14 @@ function HeroBar(p: BarProps) {
 }
 
 /**
- * The dashboard's greeting bar (avatar, hello, search, scan, bell) on its own, so a page can pin it at the
+ * The dashboard's greeting bar (avatar, Christmas greeting, search, scan, bell) on its own, so a page can pin it at the
  * top while everything below scrolls. Use with <Screen stickyHeader> and <AdminHero bar={false}>.
  */
 export function AdminHeroBar(p: BarProps) {
-  const insets = useSafeAreaInsets();
   return (
-    <View style={{ paddingTop: insets.top + 20, paddingBottom: 6 }}>
+    <ChristmasBanner>
       <HeroBar {...p} />
-    </View>
+    </ChristmasBanner>
   );
 }
 
@@ -262,9 +265,10 @@ function IconBtn({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMa
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  // A little bigger and bolder than SME's "Hello …"
-  hello: { fontFamily: fonts.bold, fontSize: 20, lineHeight: 26, letterSpacing: -0.2, textAlign: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
+  identity: { flex: 1, minWidth: 0, gap: 1 },
+  holidayTitle: { color: '#2D9447', fontFamily: fonts.bold, fontSize: 17, lineHeight: 21 },
+  holidayName: { color: '#26332B', fontFamily: fonts.medium, fontSize: 16, lineHeight: 20 },
   icons: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   iconBtn: {
     width: 34,

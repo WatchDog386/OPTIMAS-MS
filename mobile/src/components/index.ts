@@ -21,6 +21,7 @@ export * from './SignaturePad';
 export * from './QuickActions';
 export * from './Section';
 export * from './DashboardHeader';
+export * from './ChristmasBanner';
 export * from './Glass';
 export * from './GlassWidgets';
 export * from './GlassTopBar';

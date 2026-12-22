@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, ApiError } from '../../src/api/client';
 import type { User } from '../../src/api/types';
-import { Button, GlassBackground, Input, Reveal, SignInLoader, Text } from '../../src/components';
+import { Button, ChristmasBanner, GlassBackground, Input, Reveal, SignInLoader, Text } from '../../src/components';
 import { afterLogin, useAuth } from '../../src/store/auth';
 import { colors, fonts, isDark, radius, space } from '../../src/theme';
 import { biometricAvailable, biometricProblem, fingerprintAccount, loginWithBiometric, type BiometricStep } from '../../src/utils/biometric';
@@ -160,26 +160,28 @@ export default function Login() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={[styles.scroll, { minHeight: winH }]} keyboardShouldPersistTaps="handled" bounces={false} showsVerticalScrollIndicator={false}>
           <View style={[styles.column, { width: W, paddingTop: insets.top + 16, paddingBottom: insets.bottom + space.lg }]}>
-            <View style={styles.topBar}>
-              <Text variant="title" color={colors.text} style={styles.brandText}>
-                Optimas Networks
-              </Text>
-            </View>
-            <View style={styles.christmasBanner}>
-              <Text style={styles.christmasText}>🎄 Merry Christmas & Happy New Year! 🎄</Text>
-            </View>
-            <View style={styles.topRight}>
-              {/* Capsule like a mini-app's: ··· opens help, ⊗ clears the form */}
-              <View style={styles.capsule}>
-                <Pressable onPress={help} hitSlop={6} style={styles.capsuleHalf} accessibilityRole="button" accessibilityLabel="Help for customers and technicians">
-                  <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
-                </Pressable>
-                <View style={styles.capsuleLine} />
-                <Pressable onPress={clear} hitSlop={6} style={styles.capsuleHalf} accessibilityRole="button" accessibilityLabel="Clear the sign-in form">
-                  <Ionicons name="close-circle-outline" size={20} color={colors.text} />
-                </Pressable>
+            <ChristmasBanner>
+              <View style={styles.loginFestiveRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.loginGreeting} fixedColor>
+                    Merry Christmas!
+                  </Text>
+                  <Text variant="title" color={colors.text} style={styles.brandText}>
+                    Optimas Networks 🎄
+                  </Text>
+                </View>
+                {/* Capsule like a mini-app's: ··· opens help, ⊗ clears the form */}
+                <View style={styles.capsule}>
+                  <Pressable onPress={help} hitSlop={6} style={styles.capsuleHalf} accessibilityRole="button" accessibilityLabel="Help for customers and technicians">
+                    <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
+                  </Pressable>
+                  <View style={styles.capsuleLine} />
+                  <Pressable onPress={clear} hitSlop={6} style={styles.capsuleHalf} accessibilityRole="button" accessibilityLabel="Clear the sign-in form">
+                    <Ionicons name="close-circle-outline" size={20} color={colors.text} />
+                  </Pressable>
+                </View>
               </View>
-            </View>
+            </ChristmasBanner>
 
             {/* The Fiber-to-the-Home picture, as is — no frame, no mask; it fills the space above the form */}
             <View style={styles.heroArea} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
@@ -312,9 +314,9 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bgBottom },
   scroll: { flexGrow: 1, alignItems: 'center' },
   column: { flex: 1, paddingHorizontal: space.lg },
-  brandText: { fontFamily: fonts.bold, fontSize: 24, lineHeight: 29, letterSpacing: -0.3 },
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 46, zIndex: 20 },
-  topRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandText: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 20, letterSpacing: -0.2 },
+  loginFestiveRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  loginGreeting: { color: '#2D9447', fontFamily: fonts.bold, fontSize: 18, lineHeight: 22 },
   capsule: { flexDirection: 'row', alignItems: 'center', height: 36, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: 'rgba(28,29,31,0.08)', shadowColor: '#1C1D1F', shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
   capsuleHalf: { width: 44, height: 36, alignItems: 'center', justifyContent: 'center' },
   capsuleLine: { width: StyleSheet.hairlineWidth, height: 18, backgroundColor: 'rgba(28,29,31,0.18)' },
@@ -341,23 +343,4 @@ const styles = StyleSheet.create({
   legal: { marginTop: 4, paddingHorizontal: 12, lineHeight: 18 },
   legalLink: { textDecorationLine: 'underline', color: colors.textMuted },
   secure: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
-  christmasBanner: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: 16,
-    padding: 16,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,100,150,0.4)',
-    borderWidth: 2,
-    borderColor: 'rgba(255,100,150,0.8)',
-  },
-  christmasText: {
-    fontFamily: fonts.bold,
-    fontSize: 24,
-    color: '#ff006e',
-    textAlign: 'center',
-    textShadowColor: 'rgba(0,0,0,0.3)',
-    textShadowRadius: 6,
-    textShadowOffset: { width: 0, height: 2 },
-  },
 });

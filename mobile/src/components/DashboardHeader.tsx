@@ -6,6 +6,7 @@ import { colors, fonts, space } from '../theme';
 import { initials } from '../utils/format';
 import { NotificationBell } from './NotificationBell';
 import { Text } from './Text';
+import { ChristmasBanner } from './ChristmasBanner';
 
 /** Dashboard top bar: glossy green avatar, centred title, bell (Business-SME header). */
 export function DashboardHeader({ name, title, profileHref }: { name: string; title: string; profileHref: '/profile' | '/more' }) {
@@ -27,9 +28,7 @@ export function DashboardHeader({ name, title, profileHref }: { name: string; ti
           <NotificationBell />
         </View>
       </View>
-      <View style={styles.christmasBanner}>
-        <Text style={styles.christmasText}>🎄 Merry Christmas & Happy New Year! 🎄</Text>
-      </View>
+      <ChristmasBanner />
     </View>
   );
 }
@@ -68,23 +67,4 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontFamily: fonts.medium, fontSize: 16 },
   actions: { flexDirection: 'row', gap: space.sm },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: space.sm },
-  christmasBanner: {
-    padding: 16,
-    marginTop: space.md,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,100,150,0.4)',
-    borderWidth: 2,
-    borderColor: 'rgba(255,100,150,0.8)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  christmasText: {
-    fontFamily: fonts.bold,
-    fontSize: 20,
-    color: '#ff006e',
-    textAlign: 'center',
-    textShadowColor: 'rgba(0,0,0,0.3)',
-    textShadowRadius: 6,
-    textShadowOffset: { width: 0, height: 2 },
-  }
 });

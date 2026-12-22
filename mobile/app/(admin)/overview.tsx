@@ -6,6 +6,7 @@ import {
   AdminHero,
   AdminHeroBar,
   BrandFooter,
+  ChristmasBanner,
   Glass,
   GlassLink,
   NotchCard,
@@ -240,6 +241,7 @@ export default function Overview() {
     const toApprove = managers ? (approvals.data?.total ?? 0) : (d?.tasks.awaitingVerification ?? 0);
     return (
       <Screen refreshing={refreshing} onRefresh={reload} contentStyle={{ gap: 20 }}>
+        <ChristmasBanner />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <Text variant="display" color={desk.ink} fixedColor style={{ fontFamily: fonts.regular, fontSize: 30, lineHeight: 38, flex: 1 }}>
             Command Center
