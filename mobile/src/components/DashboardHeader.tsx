@@ -69,17 +69,22 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: space.sm },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: space.sm },
   christmasBanner: {
-    padding: 8,
-    marginTop: space.sm,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255,184,255,0.3)',
+    padding: 16,
+    marginTop: space.md,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,100,150,0.4)',
+    borderWidth: 2,
+    borderColor: 'rgba(255,100,150,0.8)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   christmasText: {
     fontFamily: fonts.bold,
-    fontSize: 16,
-    color: '#ff0055',
+    fontSize: 20,
+    color: '#ff006e',
     textAlign: 'center',
+    textShadowColor: 'rgba(0,0,0,0.3)',
+    textShadowRadius: 6,
+    textShadowOffset: { width: 0, height: 2 },
   }
 });

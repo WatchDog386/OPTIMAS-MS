@@ -164,21 +164,21 @@ export default function Login() {
               <Text variant="title" color={colors.text} style={styles.brandText}>
                 Optimas Networks
               </Text>
-              <View style={styles.topRight}>
-                {/* Capsule like a mini-app's: ··· opens help, ⊗ clears the form */}
-                <View style={styles.capsule}>
-                  <Pressable onPress={help} hitSlop={6} style={styles.capsuleHalf} accessibilityRole="button" accessibilityLabel="Help for customers and technicians">
-                    <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
-                  </Pressable>
-                  <View style={styles.capsuleLine} />
-                  <Pressable onPress={clear} hitSlop={6} style={styles.capsuleHalf} accessibilityRole="button" accessibilityLabel="Clear the sign-in form">
-                    <Ionicons name="close-circle-outline" size={20} color={colors.text} />
-                  </Pressable>
-                </View>
-              </View>
             </View>
             <View style={styles.christmasBanner}>
               <Text style={styles.christmasText}>🎄 Merry Christmas & Happy New Year! 🎄</Text>
+            </View>
+            <View style={styles.topRight}>
+              {/* Capsule like a mini-app's: ··· opens help, ⊗ clears the form */}
+              <View style={styles.capsule}>
+                <Pressable onPress={help} hitSlop={6} style={styles.capsuleHalf} accessibilityRole="button" accessibilityLabel="Help for customers and technicians">
+                  <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
+                </Pressable>
+                <View style={styles.capsuleLine} />
+                <Pressable onPress={clear} hitSlop={6} style={styles.capsuleHalf} accessibilityRole="button" accessibilityLabel="Clear the sign-in form">
+                  <Ionicons name="close-circle-outline" size={20} color={colors.text} />
+                </Pressable>
+              </View>
             </View>
 
             {/* The Fiber-to-the-Home picture, as is — no frame, no mask; it fills the space above the form */}
@@ -344,15 +344,20 @@ const styles = StyleSheet.create({
   christmasBanner: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: 12,
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255,184,255,0.3)',
+    marginVertical: 16,
+    padding: 16,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,100,150,0.4)',
+    borderWidth: 2,
+    borderColor: 'rgba(255,100,150,0.8)',
   },
   christmasText: {
     fontFamily: fonts.bold,
-    fontSize: 18,
-    color: '#ff0055',
+    fontSize: 24,
+    color: '#ff006e',
     textAlign: 'center',
+    textShadowColor: 'rgba(0,0,0,0.3)',
+    textShadowRadius: 6,
+    textShadowOffset: { width: 0, height: 2 },
   },
 });
